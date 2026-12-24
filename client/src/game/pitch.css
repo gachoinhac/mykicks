@@ -1,0 +1,23 @@
+.player-marker-overlay {
+  position: absolute;
+  inset: max(88px, calc(env(safe-area-inset-top) + 62px))
+    max(33px, calc(env(safe-area-inset-right) + 24px))
+    max(71px, calc(env(safe-area-inset-bottom) + 52px))
+    max(33px, calc(env(safe-area-inset-left) + 24px));
+  pointer-events: none;
+}
+.edge-player:not([hidden]) {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: .25em;
+  transform: translate(-50%, -50%);
+  border: 2px solid #182824;
+  border-radius: .45em;
+  padding: .14em .36em;
+  background: var(--marker-color);
+  color: #182824;
+  box-shadow: 0 2px 0 #182824;
+  font: 900 .72rem/1.2 system-ui, sans-serif;
+}
+.edge-arrow { display: inline-block; }

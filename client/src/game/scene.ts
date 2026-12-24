@@ -1,0 +1,521 @@
+import * as T from 'three'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {clone} from 'three/addons/utils/SkeletonUtils.js'
+import {formats,type Pitch} from '../../../shared/formats'
+import type {Match,PlayerSnapshot} from '../../../shared/types'
+import {assetUrl} from '../assets/assetManifest'
+import {Weather,type WeatherMode} from './weather'
+import {crowdMood} from './crowd'
+import {FormationBoard,football,Goal,GoalFlight,lineupSlot,type FormationMode} from './matchAssets'
+import {climate,grassField,paintTurf,skyDome,turfGround} from './nature'
+import {buildScenery,type Scenery} from './scenery'
+import {GameAudio} from './audio'
+import type {ReplayCameraShot} from './goalReplay'
+import {BallCamera,type CameraMode} from './camera'
+import {PlayerRig} from './rig'
+import {Effects,ink,inkSkin} from './vfx'
+import './pitch.css'
+
+export type Venue = 'park'|'street'|'waterfront'
+
+const skyNight=new T.Color(0x26334e), nightSun=new T.Color(0xaabdf7)
+const nightGround=new T.Color(0x303f57)
+// Late afternoon, just after the last bell: low warm sun against cool, deep shade.
+const palette={
+  park:{sky:0x3f9fd2,haze:0xffd592,sun:0xffcb80,skyLight:0xa8cbe6,ground:0x7f9a45,power:3.9,azimuth:-21,height:16,setback:6},
+  street:{sky:0x4695cc,haze:0xffcb84,sun:0xffc67c,skyLight:0xb4c8ea,ground:0xa9825e,power:3.7,azimuth:-21,height:16,setback:8},
+  waterfront:{sky:0x5a98c8,haze:0xffb877,sun:0xffbe78,skyLight:0xe2c8c4,ground:0x8a9a72,power:3.7,azimuth:-17,height:14,setback:8},
+}
+/** Phones and small laptops get fewer blades and simpler shadows. */
+const lowPower=matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency??8)<=4
+function paintedTexture(width:number,height:number,draw:(g:CanvasRenderingContext2D)=>void) {
+  const canvas=document.createElement('canvas')
+  canvas.width=width
+  canvas.height=height
+  const context=canvas.getContext('2d')
+  if (context) draw(context)
+  const texture=new T.CanvasTexture(canvas)
+  texture.colorSpace=T.SRGBColorSpace
+  texture.anisotropy=4
+  return texture
+}
+
+function playerMarker(label:string,color:string) {
+  const group=new T.Group()
+  // Hand-drawn dashed ring on the ground, and a bold arrow head above the player.
+  const dashes=paintedTexture(256,256,g=>{
+    g.lineWidth=40
+    g.strokeStyle='#14202b'
+    g.beginPath();g.arc(128,128,100,0,6.3);g.stroke()
+    g.fillStyle=color
+    for (let i=0;i<14;i++) {
+      g.save()
+      g.translate(128,128)
+      g.rotate(i*Math.PI/7)
+      g.beginPath()
+      g.moveTo(88,-17);g.lineTo(112,-13);g.lineTo(113,14);g.lineTo(87,17)
+      g.fill()
+      g.restore()
+    }
+  })
+  const halo=new T.Mesh(new T.PlaneGeometry(2,2),new T.MeshBasicMaterial({map:dashes,transparent:true,depthWrite:false,toneMapped:false}))
+  halo.rotation.x=-Math.PI/2
+  halo.position.y=.05
+  halo.renderOrder=2
+  group.add(halo)
+  const map=paintedTexture(128,104,g=>{
+    g.lineWidth=15
+    g.lineJoin='round'
+    g.fillStyle=color
+    g.strokeStyle='#14202b'
+    g.beginPath()
+    g.moveTo(18,16);g.lineTo(110,14);g.lineTo(65,90)
+    g.closePath()
+    g.stroke()
+    g.fill()
+  })
+  const pointer=new T.Sprite(new T.SpriteMaterial({map,depthTest:false,toneMapped:false}))
+  pointer.center.set(.5,.05)
+  pointer.scale.set(.62,.50,1)
+  pointer.renderOrder=8
+  group.add(pointer)
+  group.visible=false
+  const edge=document.createElement('div')
+  edge.className='edge-player'
+  edge.style.setProperty('--marker-color',color)
+  edge.hidden=true
+  const labelText=document.createElement('span')
+  labelText.textContent=label
+  const arrow=document.createElement('span')
+  arrow.className='edge-arrow'
+  arrow.textContent='➤'
+  edge.append(labelText,arrow)
+  return {group,pointer,edge,arrow,halo}
+}
+
+function updateMarker(marker:ReturnType<typeof playerMarker>,player:PlayerSnapshot|undefined) {
+  marker.group.visible=Boolean(player)
+  if (!player) return
+  marker.group.position.set(player.x,0,player.z)
+  marker.halo.rotation.z-=.012
+  marker.pointer.position.y=player.move==='bicycle'?3.4:2.7
+}
+
+function updateEdgeMarker(marker:ReturnType<typeof playerMarker>,camera:T.Camera,point:T.Vector3) {
+  marker.edge.hidden=true
+  if (!marker.group.visible) return
+  point.copy(marker.group.position)
+  point.y=.95
+  point.applyMatrix4(camera.matrixWorldInverse)
+  const behind=point.z>0
+  point.applyMatrix4(camera.projectionMatrix)
+  if (!behind && Math.abs(point.x)<1 && Math.abs(point.y)<1) return
+  const direction=behind?-1:1
+  let x=(Number.isFinite(point.x)?point.x:Math.sign(point.x)||0)*direction
+  let y=(Number.isFinite(point.y)?-point.y:-Math.sign(point.y)||0)*direction
+  if (Math.abs(x)+Math.abs(y)<.001) y=-1
+  const edge=Math.max(Math.abs(x),Math.abs(y))
+  x/=edge
+  y/=edge
+  marker.edge.style.left=(50+x*50)+'%'
+  marker.edge.style.top=(50+y*50)+'%'
+  marker.arrow.style.rotate=Math.atan2(y,x)+'rad'
+  marker.edge.hidden=false
+}
+
+function disposeTree(root:T.Object3D) {
+  const materials=new Set<T.Material>()
+  const geometries=new Set<T.BufferGeometry>()
+  root.traverse(item=>{
+    if (item instanceof T.InstancedMesh) item.dispose()
+    if (item instanceof T.Mesh || item instanceof T.LineSegments) {
+      geometries.add(item.geometry)
+      for (const m of Array.isArray(item.material)?item.material:[item.material]) materials.add(m)
+      if (item.customDepthMaterial) materials.add(item.customDepthMaterial)
+    } else if (item instanceof T.Sprite) materials.add(item.material)
+  })
+  for (const g of geometries) g.dispose()
+  for (const m of materials) {
+    if (m===ink || m===inkSkin) continue
+    if ('map' in m && m.map instanceof T.Texture) m.map.dispose()
+    m.dispose()
+  }
+}
+
+export class GameScene {
+  private world=new T.Scene()
+  private weather=new Weather()
+  private referee?:PlayerRig
+  private previousRestart=false
+  private replaying=false
+  private official:PlayerSnapshot={id:24,team:1,keeper:false,x:0,z:-5,vx:0,vz:0,facing:0,ack:0,held:0,cooldown:0,move:'run',animation:0}
+  private sky=skyDome()
+  private scenery?:Scenery
+  private goals:Goal[]=[]
+  private flight=new GoalFlight()
+  private board=new FormationBoard()
+  private grass?:ReturnType<typeof grassField>
+  private excitement=0
+  private previousPause=0
+  private previousRound=0
+  private slowTime=0
+  private frames=0
+  private stage?:Match
+  private pitch=new T.Group()
+  private players=new T.Group()
+  private rigs:PlayerRig[]=[]
+  private format?:Match['format']
+  private renderer:T.WebGLRenderer
+  private camera=new BallCamera()
+  private ambient=new T.HemisphereLight(0xffe7c2,0x486758,2.05)
+  private sun=new T.DirectionalLight(0xffe2a9,2.35)
+  private fill=new T.DirectionalLight(0xc1d6ff,.18)
+  private floodlights=Array.from({length:4},()=>new T.SpotLight(0xffd59a,0,28,Math.PI*.28,.76,1.55))
+  private venue:Venue='park'
+  private daylight=new T.Color(palette.park.sun)
+  private skylight=new T.Color(palette.park.skyLight)
+  private bounce=new T.Color(palette.park.ground)
+  private duskSkylight=new T.Color(0x7387b6)
+  private night=false
+  private dusk=0
+  private observer:ResizeObserver
+  private audio=new GameAudio()
+  private fx=new Effects()
+  private ball=new T.Group()
+  private ballModel=football()
+  private ballSkin=this.ballModel.group
+  private shadow: T.Mesh
+  private primary=playerMarker('P1','#ffd92e')
+  private secondary=playerMarker('P2','#ff8fc0')
+  private receiving=playerMarker('⇢','#8ff0dd')
+  private markerOverlay=document.createElement('div')
+  private markerProjection=new T.Vector3()
+  private secondPlayer:number|null=null
+  private loader=new GLTFLoader()
+  private cachedModels=new Map<string,Promise<T.Group>>()
+  private lastTick=-1
+  private lastEvent=0
+  private alive=true
+  private size=new T.Vector2()
+
+  constructor(container:HTMLElement) {
+    this.world.add(this.weather.group)
+    this.renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'})
+    this.renderer.shadowMap.enabled=true
+    this.renderer.shadowMap.type=T.PCFSoftShadowMap
+    this.renderer.outputColorSpace=T.SRGBColorSpace
+    this.renderer.toneMapping=T.ACESFilmicToneMapping
+    this.renderer.toneMappingExposure=1.18
+    this.renderer.domElement.className='game-canvas'
+    this.renderer.domElement.setAttribute('aria-label','myKicks 3D pitch')
+    this.markerOverlay.className='player-marker-overlay'
+    this.markerOverlay.setAttribute('aria-hidden','true')
+    this.markerOverlay.append(this.primary.edge,this.secondary.edge)
+    container.append(this.renderer.domElement,this.markerOverlay)
+    this.world.background=new T.Color(palette.park.haze)
+    this.world.fog=new T.Fog(palette.park.haze,34,118)
+    this.sun.position.set(-16,27,12)
+    this.sun.castShadow=true
+    this.sun.shadow.mapSize.setScalar(lowPower?1024:2048)
+    Object.assign(this.sun.shadow.camera,{left:-20,right:20,top:18,bottom:-18,near:.1,far:80})
+    this.sun.shadow.bias=-.0005
+    this.sun.shadow.normalBias=.03
+    this.fill.position.set(15,18,-7)
+    this.ball.add(this.ballSkin)
+    this.ball.scale.setScalar(.60)
+    this.shadow=new T.Mesh(new T.CircleGeometry(.47,18),new T.MeshBasicMaterial({color:0x18362d,transparent:true,opacity:.48,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}))
+    this.shadow.rotation.x=-Math.PI/2
+    this.world.add(this.sky,this.pitch,this.players,this.board.group,this.ball,this.shadow,this.primary.group,this.secondary.group,this.receiving.group,this.ambient,this.sun,this.sun.target,this.fill,this.fx.group)
+    for (const light of this.floodlights) this.world.add(light,light.target)
+    const resize=()=>{
+      const width=container.clientWidth,height=container.clientHeight
+      if (!width || !height) return
+      this.size.set(width,height)
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.75))
+      this.renderer.setSize(width,height,false)
+      this.camera.resize(width,height)
+    }
+    this.observer=new ResizeObserver(resize)
+    this.observer.observe(container)
+    resize()
+    const ballUrl=assetUrl('ball')
+    if (ballUrl) void this.model(ballUrl).then(group=>{
+      if (!this.alive) return
+      this.ballSkin.visible=false
+      this.ball.add(clone(group))
+    }).catch(()=>{})
+  }
+
+  setCamera(mode:CameraMode) { this.camera.mode=mode }
+  setNight(night:boolean) { this.night=night }
+  setBallStyle(style:string) {
+    this.ballModel.material.color.setHex(style==='sunset-ball'?0xffa862:0xffffff)
+  }
+  setTrailStyle(style:string) { this.fx.setTrailStyle(style) }
+  setWeather(mode:WeatherMode) { this.weather.mode=mode }
+  setFormationBoard(mode:FormationMode) { this.board.mode=mode }
+  setSecondPlayer(id:number|null) { this.secondPlayer=id }
+  setVenue(venue:Venue) {
+    if (this.venue===venue) return
+    this.venue=venue
+    const style=palette[venue]
+    this.sky.material.uniforms.zenithDay.value.set(style.sky)
+    this.sky.material.uniforms.hazeDay.value.set(style.haze)
+    this.daylight.set(style.sun)
+    this.skylight.set(style.skyLight)
+    this.bounce.set(style.ground)
+    if (this.format) this.rebuildPitch(formats[this.format])
+  }
+  unlockAudio() {
+    this.audio.samples.music=assetUrl('music')
+    void this.audio.unlock()
+  }
+  setMuted(muted:boolean) { this.audio.setMuted(muted) }
+  setMusic(on:boolean) { this.audio.setMusic(on) }
+
+  private model(url:string) {
+    const pending=this.cachedModels.get(url)??this.loader.loadAsync(url).then(gltf=>gltf.scene)
+    this.cachedModels.set(url,pending)
+    return pending
+  }
+
+  private rebuildPitch(f:Pitch) {
+    disposeTree(this.pitch)
+    this.pitch.clear()
+    this.floodlights.forEach((light,i)=>{
+      const x=f.length*(i%2?.37:-.42), z=(f.width/2+3.98)*(i<2?-1:1)
+      light.position.set(x,6.57,z)
+      light.target.position.set(x*.75,0,z*.24)
+    })
+    this.scenery=buildScenery(this.pitch,f,this.venue,!lowPower)
+    const maps=paintTurf(f,this.venue)
+    maps.color.anisotropy=Math.min(8,this.renderer.capabilities.getMaxAnisotropy())
+    const surface=turfGround(maps,this.venue)
+    this.pitch.add(surface)
+    this.grass=undefined
+    const ground=assetUrl('ground')
+    if (ground) {
+      new T.TextureLoader().load(ground,texture=>{
+        if (!this.alive || surface.parent!==this.pitch) {
+          texture.dispose()
+          return
+        }
+        texture.colorSpace=T.SRGBColorSpace
+        surface.material.map?.dispose()
+        surface.material.map=texture
+      },undefined,()=>{})
+    } else if (this.venue!=='street') {
+      this.grass=grassField(maps,lowPower?9000:30000)
+      this.pitch.add(this.grass)
+    }
+    this.goals=[-1,1].map(side=>new Goal(f,side))
+    for (const goal of this.goals) this.pitch.add(goal.group)
+  }
+
+  /** Halves the grass, then lowers the resolution, when a device cannot hold a steady rate. */
+  private adapt(dt:number) {
+    if (document.hidden || dt>.09) return
+    this.slowTime=T.MathUtils.lerp(this.slowTime,dt,.03)
+    if (++this.frames<150 || this.slowTime<.0245) return
+    this.frames=0
+    const blades=this.grass?.geometry
+    if (blades && blades.instanceCount>5000) blades.instanceCount=Math.round(blades.instanceCount/2)
+    else if (this.renderer.getPixelRatio()>.85) {
+      this.renderer.setPixelRatio(Math.max(.8,this.renderer.getPixelRatio()*.8))
+      this.renderer.setSize(this.size.x,this.size.y,false)
+    }
+  }
+
+  /** The lobby shows the home side as a team photo, with the visitors in formation behind. */
+  private lineup(match:Match) {
+    if (this.stage?.format!==match.format) this.stage=structuredClone(match)
+    const stage=this.stage!,count=formats[match.format].count
+    for (const p of stage.players) {
+      if (p.team!==0) continue
+      const slot=lineupSlot(p.id,count)
+      Object.assign(p,{x:slot.x,z:2+slot.z,facing:Math.PI/2,vx:0,vz:0,move:'run',animation:0})
+    }
+    Object.assign(stage.ball,{x:.42,y:.33,z:2.75,owner:0,vx:0,vy:0,vz:0})
+    return stage
+  }
+
+  private rebuild(match:Match) {
+    for (const rig of [...this.rigs,...(this.referee?[this.referee]:[])]) rig.dispose()
+    disposeTree(this.players)
+    this.players.clear()
+    this.board.rebuild(match)
+    this.format=match.format
+    const f=formats[match.format]
+    this.rebuildPitch(f)
+    this.rigs=match.players.map(player=>{
+      const rig=new PlayerRig(player,player.id%f.count+1)
+      this.players.add(rig.root)
+      const url=assetUrl(player.team===0?'playerTeal':'playerOrange')
+      if (url) void this.model(url).then(group=>{
+        if (this.alive && this.rigs[player.id]===rig) rig.setModel(clone(group))
+      }).catch(()=>{})
+      return rig
+    })
+    this.referee=f.count>=5?new PlayerRig(this.official,0,true):undefined
+    if (this.referee) this.players.add(this.referee.root)
+    this.board.show()
+  }
+
+  reset() {
+    this.lastTick=-1
+    this.lastEvent=0
+    this.camera.reset()
+    this.fx.clear()
+    this.board.show()
+    this.previousPause=0
+    this.excitement=0
+    this.previousRestart=false
+    this.replaying=false
+  }
+
+  render(match:Match,playerId:number,dt:number,showcase=false,replayShot?:ReplayCameraShot) {
+    const replay=replayShot!==undefined
+    if (!this.size.x) return
+    if (this.format!==match.format) {
+      this.rebuild(match)
+      this.reset()
+    }
+    if (replay!==this.replaying) {
+      this.camera.reset()
+      this.fx.clear()
+      this.replaying=replay
+    }
+    if (!replay) {
+      if (match.tick<this.lastTick) this.reset()
+      this.lastTick=match.tick
+    }
+    if (showcase) match=this.lineup(match)
+    this.adapt(dt)
+    // Replays drive figures at the clip's own pace, so a paused clip is a still picture.
+    const motion=replayShot?dt*replayShot.rate:dt
+    if (this.scenery) this.scenery.nearSide.visible=replay
+    const {ball,event}=match
+    if (!replay && match.round!==this.previousRound || !replay && this.previousPause>0 && !match.pause && event?.kind==='goal') this.board.show()
+    if (!replay) {
+      this.previousRound=match.round
+      this.previousPause=match.pause
+    }
+    const freshEvent=!replay && event && event.id>this.lastEvent
+    const contactActor=freshEvent?event.actor:undefined
+    const displayBall=freshEvent && event.point?{...ball,...event.point}:ball
+    if (freshEvent) {
+      this.lastEvent=event.id
+      this.fx.impact(event.kind,displayBall)
+      this.audio.samples[event.kind]=assetUrl(event.kind)
+      this.audio.play(event.kind)
+      if (event.kind==='bicycle' || event.kind==='goal' || event.kind==='shot') this.camera.accent()
+    }
+    if (freshEvent) this.excitement=Math.max(this.excitement,({goal:1.25,bicycle:.95,save:.7,shot:.62} as Record<string,number>)[event.kind]??0)
+    if (event?.kind==='goal' && match.pause>0) this.excitement=Math.max(this.excitement,.95)
+    this.excitement=Math.max(0,this.excitement-dt*.34)
+    const shown=this.flight.apply(match,displayBall,dt,replayShot?.after)
+    for (const goal of this.goals) goal.update(shown,motion)
+    this.fx.update(displayBall,dt)
+    if (!this.fx.hitstop || contactActor!==undefined || match.tick<2) {
+      this.ball.position.set(shown.x,T.MathUtils.lerp(.20,shown.y,T.MathUtils.smoothstep(shown.y,.33,.75)),shown.z)
+      this.ball.rotation.x+=ball.vz*motion*2.6
+      this.ball.rotation.z-=ball.vx*motion*2.6
+      this.shadow.scale.setScalar(.55+Math.min(1.6,shown.y*.24))
+      this.shadow.position.set(shown.x,.034,shown.z)
+      for (const p of match.players) this.rigs[p.id].update(p,motion,p.id===contactActor,displayBall,showcase&&p.team===0)
+      updateMarker(this.primary,showcase||replay?undefined:match.players[playerId])
+      updateMarker(this.secondary,showcase || replay || this.secondPlayer===null?undefined:match.players[this.secondPlayer])
+      const target=event?.receiver===undefined?undefined:match.players[event.receiver]
+      const showReceiver=!showcase&&!replay&&!match.pause&&ball.owner===null&&target?.team===match.players[playerId]?.team&&
+        target?.id!==playerId && target?.id!==this.secondPlayer && event && match.tick-event.id<65
+      updateMarker(this.receiving,showReceiver?target:undefined)
+    }
+    this.board.update(match,dt,!replay && !showcase)
+    if (replayShot) this.camera.updateReplay(match,replayShot)
+    else this.camera.update(match,playerId,dt,this.fx.shake,showcase)
+    this.camera.lens.updateMatrixWorld()
+    updateEdgeMarker(this.primary,this.camera.lens,this.markerProjection)
+    updateEdgeMarker(this.secondary,this.camera.lens,this.markerProjection)
+    this.dusk=T.MathUtils.lerp(this.dusk,Number(this.night),1-Math.exp(-dt*2.1))
+    this.sky.position.copy(this.camera.lens.position)
+    ;(this.world.background as T.Color).lerpColors(this.sky.material.uniforms.hazeDay.value,skyNight,this.dusk)
+    ;(this.world.fog as T.Fog).color.copy(this.world.background as T.Color)
+    const style=palette[this.venue]
+    this.sun.color.lerpColors(this.daylight,nightSun,this.dusk)
+    this.sun.intensity=T.MathUtils.lerp(style.power*(1-climate.uWet.value*.45-climate.uSnow.value*.25),.36,this.dusk)
+    this.ambient.color.lerpColors(this.skylight,this.duskSkylight,this.dusk)
+    this.ambient.groundColor.lerpColors(this.bounce,nightGround,this.dusk)
+    this.ambient.intensity=T.MathUtils.lerp(1.28,1.35,this.dusk)*(1-climate.uWet.value*.12)
+    this.fill.intensity=T.MathUtils.lerp(.24,.71,this.dusk)
+    this.floodlights.forEach((light,index)=>{
+      const diagonal=index===0 || index===3
+      light.intensity=T.MathUtils.lerp(0,diagonal?170:140,this.dusk)
+    })
+    this.scenery?.setDusk(this.dusk)
+    this.scenery?.life.update(motion,ball.x,ball.z,Math.min(1.25,this.excitement))
+    this.audio.update(dt,{venue:this.venue,excitement:this.excitement,dusk:this.dusk,rain:climate.uWet.value,lobby:showcase,replay,
+      traffic:motion>0?this.scenery?.life.traffic(this.camera.focus.x):undefined})
+    const settle=(value:number,on:boolean)=>T.MathUtils.damp(value,Number(on),1.4,dt)
+    climate.uTime.value+=dt
+    climate.uDusk.value=this.dusk
+    climate.uSnow.value=settle(climate.uSnow.value,this.weather.mode==='snow')
+    climate.uWet.value=settle(climate.uWet.value,this.weather.mode==='rain')
+    const view=this.camera.focus
+    climate.uCenter.value.set(view.x,view.z-(showcase?2:5))
+    const pushers=climate.uPushers.value
+    const closest=[...match.players].sort((a,b)=>Math.hypot(a.x-view.x,a.z-view.z)-Math.hypot(b.x-view.x,b.z-view.z))
+    pushers[0].set(shown.x,shown.y<.8?.42:.01,shown.z)
+    for (let i=1;i<pushers.length;i++) {
+      const p=closest[i-1]
+      if (p) pushers[i].set(p.x,.40,p.z)
+      else pushers[i].set(999,.01,999)
+    }
+    crowdMood.uTime.value=climate.uTime.value
+    crowdMood.uExcite.value=T.MathUtils.damp(crowdMood.uExcite.value,Math.min(1,this.excitement),7,dt)
+    // Snap the shadow camera to whole steps so edges do not crawl while it follows play.
+    const sx=Math.round(ball.x*4)/4,sz=Math.round((ball.z-3)*4)/4
+    this.sun.target.position.set(sx,0,sz)
+    this.sun.position.set(sx+style.azimuth,style.height,sz+style.setback)
+    this.weather.update(dt,ball.x,ball.z)
+    if (match.restart && !this.previousRestart) this.audio.whistle()
+    this.previousRestart=Boolean(match.restart)
+    if (this.referee) {
+      const ref=this.official
+      const f=formats[match.format]
+      this.referee.root.visible=!showcase
+      const x=T.MathUtils.clamp(ball.x-3,-f.length*.43,f.length*.43)
+      const z=T.MathUtils.clamp(ball.z-5.8,-f.width*.42,f.width*.42)
+      ref.vx=T.MathUtils.clamp((x-ref.x)*2,-5,5)
+      ref.vz=T.MathUtils.clamp((z-ref.z)*2,-5,5)
+      ref.x+=ref.vx*dt
+      ref.z+=ref.vz*dt
+      ref.facing=Math.atan2(ball.z-ref.z,ball.x-ref.x)
+      this.referee.update(ref,motion,false,ball)
+    }
+    this.renderer.render(this.world,this.camera.lens)
+  }
+
+  /** Where a player's head is on screen, in CSS pixels. */
+  screenPoint(id:number) {
+    const root=this.rigs[id]?.root
+    if (!root) return undefined
+    const point=this.markerProjection.copy(root.position)
+    point.y=2.25
+    point.project(this.camera.lens)
+    return {x:(point.x*.5+.5)*this.size.x,y:(.5-point.y*.5)*this.size.y}
+  }
+
+  dispose() {
+    this.alive=false
+    this.observer.disconnect()
+    for (const rig of [...this.rigs,...(this.referee?[this.referee]:[])]) rig.dispose()
+    this.board.dispose()
+    disposeTree(this.world)
+    this.fx.dispose()
+    this.weather.dispose()
+    this.audio.dispose()
+    this.renderer.dispose()
+    this.renderer.domElement.remove()
+    this.markerOverlay.remove()
+  }
+}

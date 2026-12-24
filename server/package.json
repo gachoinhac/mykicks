@@ -1,0 +1,1 @@
+{"name":"@mykicks/server","private":true,"type":"module","scripts":{"dev":"tsx watch src/index.ts","build":"tsup src/index.ts --format esm --clean","start":"node dist/index.js"},"dependencies":{"ws":"^8.18.0"},"devDependencies":{"@types/ws":"^8.5.14","tsup":"^8.4.0"}}

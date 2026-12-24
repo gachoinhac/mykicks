@@ -1,0 +1,80 @@
+# myKicks
+
+**[Chơi ngay trên trình duyệt](https://gachoinhac.github.io/mykicks/)** (bản chơi với máy, chưa có online)
+
+Bóng đá arcade 3D cho trình duyệt và thiết bị cảm ứng. Hai đội có thủ môn, AI theo đội hình, bóng nảy ở biên và trở lại giữa sân sau khi ghi bàn.
+
+## Chạy dự án
+
+```sh
+pnpm install
+pnpm dev
+```
+
+Mở [sảnh myKicks](http://127.0.0.1:5197). Chọn **Đá với máy** hoặc **Tạo phòng**, rồi nhập mã sáu ký tự từ một thiết bị khác. Khi thử qua mạng LAN, hai máy mở cùng địa chỉ IP của máy chạy Vite trên cổng 5197. Vite chuyển tiếp WebSocket qua cổng 8797.
+
+```sh
+pnpm check
+pnpm test
+pnpm build
+```
+
+Khi triển khai, phục vụ `client/dist` qua HTTPS và chuyển tiếp `/ws` đến `server/dist/index.js`. Với ứng dụng Capacitor hoặc backend ở domain riêng, đặt `VITE_WS_URL=wss://your-host/ws` trước lúc build. Để đưa lên nơi chỉ phục vụ tệp tĩnh như GitHub Pages, chạy `pnpm build:pages`. Bản này nằm trong `client/dist-pages`, ẩn phần tạo và vào phòng online, các chế độ chơi khác giữ nguyên.
+
+PWA và các API yêu cầu ngữ cảnh an toàn hoạt động trên HTTPS hoặc localhost.
+
+## Tranh sân
+
+Trong `client/src/assets/venues/art/`, `sidelines-v1.png` là bản gốc 1254 × 1254. Game tải `sidelines-v1.webp` qua khóa `venueMurals` trong `assetManifest.ts`. Ba dải từ trên xuống ứng với Công viên, Sân phố và Bờ biển. Khi đổi bố cục ảnh, chỉnh các mốc trong `venues/murals.ts`. Có thể dùng lại `paintMural(canvas, venue)` cho một canvas khác, ưu tiên tỉ lệ 3:1.
+
+## Cảnh và nhân vật 3D
+
+Bối cảnh là buổi chiều tan học: nắng vàng thấp, cỏ xanh đậm, bạn cùng lớp ngồi xem với balo và xe đạp. Mọi mô hình được dựng bằng mã Three.js, không cần tải tệp GLB.
+
+- `assets/characters/roster.ts` là danh sách mười học sinh: tên, màu da, kiểu tóc, chiều cao, kiểu áo, nét mặt, dáng đứng và phụ kiện. Thêm hoặc sửa nhân vật tại đây.
+- `game/sculpt.ts` có `loft`, `tube` và `Sculpt` để gộp nhiều khối thành một mesh có màu theo đỉnh.
+- `assets/characters/character.ts` dựng cầu thủ và trọng tài trên bộ xương 14 khớp, mười kiểu tóc. Mặt vẽ kiểu truyện tranh trong `faces.ts`, áo trong `jersey.ts`. `game/rig.ts` điều khiển chuyển động. Gọi `rig.dispose()` khi bỏ một nhân vật.
+- `game/nature.ts` vẽ mặt sân, cỏ, cây, hoa và bầu trời. Cỏ lấy màu từ chính tấm vẽ sân nên vạch vôi chạy liền trên ngọn cỏ.
+- `game/scenery.ts` bố trí trường học, ghế gỗ, xe đẩy quà vặt, nhà cửa và đạo cụ cho từng sân. `game/crowd.ts` vẽ khán giả bằng instancing.
+- `game/life.ts` lo xe cộ, xe đạp, người đi bộ, chim và lá rơi. Người đi bộ dừng lại xem khi trận đấu hấp dẫn. Xe nhường người qua vạch ở Sân phố. Chỉnh số lượng và làn đường trong `layoutFor`.
+- `game/matchAssets.ts` có bóng, khung thành, lưới và sơ đồ đội hình 3D. Chọn cách hiện sơ đồ trong **Điều khiển**.
+- `ui/icons.ts` là bộ biểu tượng SVG dùng chung cho nút cảm ứng, thanh công cụ và phát lại.
+- `ui/paper.css` là giao diện giấy sổ tay, nạp sau `style.css` và `touch.css`. Màu chính nằm trong `:root` của tệp này.
+
+Thiết bị cảm ứng và máy có từ 4 luồng CPU trở xuống dùng ít cỏ và bóng đổ nhẹ hơn. Nếu tốc độ khung hình thấp, game tự giảm cỏ rồi giảm độ phân giải.
+
+## Âm thanh
+
+`game/sounds.ts` tự tổng hợp mọi hiệu ứng và bài nhạc nền, không dùng tệp ngoài. `soundWorker.ts` tạo âm ở luồng nền, `audio.ts` phối theo sân, thời tiết, ngày đêm và diễn biến trận. Tắt riêng nhạc nền trong **Điều khiển**.
+
+Nghe thử ngoài game bằng `pnpm sounds`, tệp WAV nằm trong `output/am-thanh/`. Để dùng bài nhạc khác, ví dụ bài làm bằng Suno, chép tệp MP3 vào `client/public/` rồi khai báo khóa `music` trong `assetManifest.ts`. Các khóa `shot`, `pass`, `goal` thay từng hiệu ứng theo cùng cách.
+
+## Chơi
+
+Mỗi trận có 90 giây thi đấu. Đồng hồ dừng khi ăn mừng. Sau khi hiện kết quả 6 giây, hai đội tái đấu và đổi lượt giao bóng. Chủ phòng chọn sân Công viên, Sân phố hoặc Bờ biển cho cả phòng.
+
+P1 có mũi tên và vòng vàng. P2 trên cùng máy có ký hiệu hồng. Số áo và màu đội của bạn hiện bên dưới tỉ số.
+
+Cần ảo và các nút SHOT, PASS, CHIP, DASH, THRU hiện sẵn trong trận trên trình duyệt. Có thể tắt lớp nút trong Cài đặt khi dùng bàn phím. Camera bám bóng khi chuyền. Trận offline tự chuyển điều khiển sang đồng đội nhận bóng, trừ thủ môn.
+
+Trong cài đặt, chọn trời quang, mưa hoặc tuyết. Công tắc ngày đêm dùng được với cả ba chế độ thời tiết.
+
+Ở 5v5, 7v7 và 11v11, trọng tài áp dụng ném biên, phạt góc, phát bóng và việt vị. Game tự đưa bóng vào cuộc sau thông báo để trận đấu tiếp tục nhanh. Việt vị được xét khi đồng đội chuyền và thổi khi cầu thủ đó tham gia chạm bóng. Sân nhỏ giữ cơ chế bóng nảy ở biên.
+
+- Di chuyển bằng WASD hoặc các phím mũi tên. Mở **Điều khiển** để chọn hai người trên cùng bàn phím, gamepad hoặc cảm ứng, và đổi phím trong phiên.
+- Chuyền bằng PASS, đưa bóng vào khoảng trống bằng THRU, lốp bằng CHIP. Giữ DASH trong lúc nhấn CHIP để tự tâng, rồi nhấn SHOT khi bóng đang lên trong tầm chân. Giữ DASH để tăng tốc và tranh bóng.
+- Chạm vào mã phòng trên HUD để sao chép. Chọn biểu tượng mặt trăng để chuyển sân ngày/đêm.
+
+## Phát lại bàn thắng
+
+Sau mỗi bàn, đoạn phát lại tự chạy. Trận offline chờ đến khi xem xong. Trận online không chờ, nên đoạn phát lại ngắn hơn và đóng khi bóng lăn trở lại. Nút xem lại trên thanh công cụ mở kho tám pha gần nhất, gồm cả các cú móc bóng không thành bàn. Kho mất khi tải lại trang.
+
+| Thao tác | Phím |
+| --- | --- |
+| Dừng hoặc phát | Space |
+| Lùi hoặc tiến từng chút | ← → |
+| Xem lại từ đầu | R |
+| Đổi tốc độ: tự động, 1×, 0.5×, 0.25× | V |
+| Đổi góc máy, hoặc chọn thẳng | C, hoặc 1 đến 5 |
+| Xoay và thu phóng góc tự do | Kéo trên sân, lăn chuột hoặc chụm hai ngón |
+| Bỏ qua | Esc hoặc Enter |

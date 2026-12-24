@@ -1,0 +1,1 @@
+{"name":"mykicks","private":true,"scripts":{"dev":"pnpm --parallel -r dev","build":"pnpm -r build","build:pages":"pnpm --filter @mykicks/client build:pages","check":"tsc --noEmit","test":"tsx --test tests/*.test.ts","sounds":"tsx tools/xuat-wav.ts"},"devDependencies":{"typescript":"^5.8.3","tsx":"^4.19.3","@types/node":"^22.15.0"}}

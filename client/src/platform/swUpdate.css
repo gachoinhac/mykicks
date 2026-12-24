@@ -1,0 +1,17 @@
+.update-banner:not([hidden]) {
+  position: absolute;
+  z-index: 10;
+  inset: max(74px, calc(env(safe-area-inset-top) + 66px)) max(14px, env(safe-area-inset-right)) auto auto;
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  max-width: calc(100% - max(28px, env(safe-area-inset-left) + env(safe-area-inset-right)));
+  padding: .55rem .7rem;
+  border: 1px solid #29362e;
+  background: #fff1d5;
+  color: #27372d;
+  box-shadow: 3px 4px 0 #29362e;
+  font-size: .8rem;
+}
+.update-banner button { flex-shrink: 0; }
+.update-banner button:disabled { opacity: .55; }
