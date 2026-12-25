@@ -64,6 +64,22 @@ function playerMarker(label:string,color:string) {
   halo.position.y=.05
   halo.renderOrder=2
   group.add(halo)
+  const energy=new T.Mesh(new T.RingGeometry(1.02,1.24,48),new T.ShaderMaterial({
+    uniforms:{level:{value:1},tired:{value:0}},transparent:true,depthWrite:false,
+    vertexShader:'varying vec2 at;void main(){at=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+    fragmentShader:`varying vec2 at;uniform float level,tired;
+      void main(){
+        float turn=fract(atan(at.x,at.y)/6.28318530718),r=length(at);
+        vec3 ink=vec3(.08,.13,.17),full=mix(vec3(1.0,.82,.20),vec3(.93,.25,.16),max(tired,1.0-smoothstep(.15,.40,level)));
+        bool lit=turn<level && r>1.055 && r<1.205;
+        gl_FragColor=vec4(pow(lit?full:ink,vec3(2.2)),lit?1.0:.62);
+        #include <colorspace_fragment>
+      }`,
+  }))
+  energy.rotation.x=-Math.PI/2
+  energy.position.y=.052
+  energy.renderOrder=2
+  group.add(energy)
   const map=paintedTexture(128,104,g=>{
     g.lineWidth=15
     g.lineJoin='round'
@@ -91,7 +107,7 @@ function playerMarker(label:string,color:string) {
   arrow.className='edge-arrow'
   arrow.textContent='➤'
   edge.append(labelText,arrow)
-  return {group,pointer,edge,arrow,halo}
+  return {group,pointer,edge,arrow,halo,energy}
 }
 
 function updateMarker(marker:ReturnType<typeof playerMarker>,player:PlayerSnapshot|undefined) {
@@ -99,6 +115,10 @@ function updateMarker(marker:ReturnType<typeof playerMarker>,player:PlayerSnapsh
   if (!player) return
   marker.group.position.set(player.x,0,player.z)
   marker.halo.rotation.z-=.012
+  // The energy ring stays out of the way until a dash has used some.
+  marker.energy.visible=player.stamina<.995
+  marker.energy.material.uniforms.level.value=player.stamina
+  marker.energy.material.uniforms.tired.value=Number(player.tired)
   marker.pointer.position.y=player.move==='bicycle'?3.4:2.7
 }
 
@@ -149,7 +169,7 @@ export class GameScene {
   private referee?:PlayerRig
   private previousRestart=false
   private replaying=false
-  private official:PlayerSnapshot={id:24,team:1,keeper:false,x:0,z:-5,vx:0,vz:0,facing:0,ack:0,held:0,cooldown:0,move:'run',animation:0}
+  private official:PlayerSnapshot={id:24,team:1,keeper:false,x:0,z:-5,vx:0,vz:0,facing:0,ack:0,held:0,cooldown:0,stamina:1,tired:false,dashing:false,move:'run',animation:0}
   private sky=skyDome()
   private scenery?:Scenery
   private goals:Goal[]=[]
@@ -431,7 +451,7 @@ export class GameScene {
       this.shadow.scale.setScalar(.55+Math.min(1.6,shown.y*.24))
       this.shadow.position.set(shown.x,.034,shown.z)
       for (const p of match.players) this.rigs[p.id].update(p,motion,p.id===contactActor,displayBall,showcase&&p.team===0)
-      if (!showcase && motion>0) for (const p of match.players) this.ghosts.follow(this.rigs[p.id],Math.hypot(p.vx,p.vz),p.team===0?0x2fc4b4:0xff8a4a)
+      if (!showcase && motion>0) for (const p of match.players) this.ghosts.follow(this.rigs[p.id],p.dashing,p.team===0?0x2fc4b4:0xff8a4a)
       updateMarker(this.primary,showcase||replay?undefined:match.players[playerId])
       updateMarker(this.secondary,showcase || replay || this.secondPlayer===null?undefined:match.players[this.secondPlayer])
       const target=event?.receiver===undefined?undefined:match.players[event.receiver]

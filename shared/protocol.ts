@@ -1,5 +1,5 @@
 import {formatIds, venues, type Venue, type Format, type InputState, type Match} from './types'
-export const version = 4
+export const version = 5
 export const maxPlayers = 22
 /** Who wants to skip the running goal replay: votes so far, and how many are needed. */
 export type SkipVote=[votes:number,need:number]

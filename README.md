@@ -38,7 +38,7 @@ Bối cảnh là buổi chiều tan học: nắng vàng thấp, cỏ xanh đậm
 - `assets/characters/folk.ts` dựng mười kiểu khán giả, với các dáng đứng, ngồi ghế, ngồi đất, đạp xe và lái xe máy. `game/crowd.ts` vẽ khán giả bằng instancing.
 - `assets/venues/props.ts` có mười phụ kiện (xe đẩy, ghế, thùng đá, giỏ dã ngoại...). `vehicles.ts` có xe van, xe địa hình, bán tải, xe máy và xe đạp có người lái. `landscape.ts` có cây, đá, đài phun nước, cổng, nhà phố, đường và vách đá.
 - `game/scenery.ts` bố trí ba sân Công viên, Sân phố và Bờ sông từ các mô hình trên.
-- `game/ghosts.ts` vẽ bóng mờ theo màu đội phía sau cầu thủ khi dash.
+- `game/ghosts.ts` vẽ bóng mờ theo màu đội phía sau cầu thủ, chỉ khi đang dash.
 - `game/life.ts` lo xe cộ, xe đạp, người đi bộ, chim và lá rơi. Người đi bộ dừng lại xem khi trận đấu hấp dẫn. Xe nhường người qua vạch ở Sân phố. Chỉnh số lượng và làn đường trong `layoutFor`.
 - `game/matchAssets.ts` có bóng, khung thành, lưới và sơ đồ đội hình 3D. Chọn cách hiện sơ đồ trong **Điều khiển**.
 - `ui/icons.ts` là bộ biểu tượng SVG dùng chung cho thanh công cụ, dải phím và phát lại. Hình trên nút cảm ứng và cần di chuyển nằm trong `input/touchArt.ts`.
@@ -65,7 +65,7 @@ Trong cài đặt, chọn trời quang, mưa hoặc tuyết. Công tắc ngày �
 Ở 5v5, 7v7 và 11v11, trọng tài áp dụng ném biên, phạt góc, phát bóng và việt vị. Game tự đưa bóng vào cuộc sau thông báo để trận đấu tiếp tục nhanh. Việt vị được xét khi đồng đội chuyền và thổi khi cầu thủ đó tham gia chạm bóng. Sân nhỏ giữ cơ chế bóng nảy ở biên.
 
 - Di chuyển bằng WASD hoặc các phím mũi tên. Mở **Điều khiển** để chọn hai người trên cùng bàn phím, gamepad hoặc cảm ứng, và đổi phím trong phiên.
-- Chuyền bằng PASS, đưa bóng vào khoảng trống bằng THRU, lốp bằng CHIP. Giữ DASH trong lúc nhấn CHIP để tự tâng, rồi nhấn SHOT khi bóng đang lên trong tầm chân. Giữ DASH để tăng tốc và tranh bóng.
+- Chuyền bằng PASS, đưa bóng vào khoảng trống bằng THRU, lốp bằng CHIP. Giữ DASH trong lúc nhấn CHIP để tự tâng, rồi nhấn SHOT khi bóng đang lên trong tầm chân. Giữ DASH để tăng tốc và tranh bóng. DASH tốn thể lực: đầy bình chạy được 3 giây, hồi đầy trong 5 giây, và khi cạn phải hồi 30% mới dash lại được. Chỉnh ở đầu hàm `movePlayer` trong `shared/physics.ts`.
 - Chạm vào mã phòng trên HUD để sao chép. Chọn biểu tượng mặt trăng để chuyển sân ngày/đêm.
 
 ## Phát lại bàn thắng

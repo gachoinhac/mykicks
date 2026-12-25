@@ -66,6 +66,8 @@ export class Controller {
     this.setMode(this.mode)
   }
 
+  energy(level:number,tired:boolean) { this.touch.energy(level,tired) }
+
   clear() { this.keys.clear(); this.touch.clear() }
 
   sample(slot=0): InputState {

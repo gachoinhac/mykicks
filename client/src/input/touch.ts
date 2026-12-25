@@ -131,6 +131,13 @@ export class Touch {
     }
   }
 
+  /** Shows how much dash energy is left around the DASH button. */
+  energy(level:number,tired:boolean) {
+    const key = this.keys.get('dash')!
+    key.style.setProperty('--energy',level.toFixed(2))
+    key.classList.toggle('tired',tired)
+  }
+
   read(): Omit<InputState,'seq'> {
     let mask = this.latched
     this.latched = 0

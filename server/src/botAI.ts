@@ -11,6 +11,9 @@ function steer(p:PlayerSnapshot,target:Point,actions=0):InputState {
   return {x:x/n,z:z/n,buttons:actions,seq:0}
 }
 
+/** Bots run in bursts and stop before they are worn out. Close to the ball they always go for it. */
+const burst=(p:PlayerSnapshot,near=false)=>near || p.stamina>(p.dashing?.08:.45)?buttons.dash:0
+
 export function botInputs(m:Match,humans:ReadonlyMap<number,InputState>,difficulty:'rookie'|'street'|'champions'='street'):Map<number,InputState> {
   const output=new Map(humans)
   const f=formats[m.format], b=m.ball
@@ -52,7 +55,7 @@ export function botInputs(m:Match,humans:ReadonlyMap<number,InputState>,difficul
           output.set(p.id,steer(p,outlet.q,action))
           continue
         }
-        output.set(p.id,steer(p,{x:dir*f.length*.48,z:aim},(action&~p.held)||buttons.dash))
+        output.set(p.id,steer(p,{x:dir*f.length*.48,z:aim},(action&~p.held)||burst(p)))
         continue
       }
       if (p.keeper) {
@@ -69,7 +72,7 @@ export function botInputs(m:Match,humans:ReadonlyMap<number,InputState>,difficul
       }
       if (p===challenger && owner?.team!==team && (difficulty!=='rookie'||gap(p,owner??landing)<13)) {
         const intercept=owner?{x:owner.x+owner.vx*.16,z:owner.z+owner.vz*.16}:landing
-        output.set(p.id,steer(p,intercept,buttons.dash))
+        output.set(p.id,steer(p,intercept,burst(p,gap(p,intercept)<1.8)))
         continue
       }
       const home=formation(m.format,p.id%f.count)

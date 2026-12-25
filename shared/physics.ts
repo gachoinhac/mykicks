@@ -35,7 +35,7 @@ function reset(m:Match,team:Team) {
     const slot=id%f.count
     const home=formation(m.format,slot)
     const kickoff=side===team && slot===f.count-1
-    return {id,team:side,keeper:slot===0,x:kickoff?-.65*direction(side):home.x*direction(side),z:kickoff?0:home.z,vx:0,vz:0,facing:side===0?0:Math.PI,ack:m.players[id]?.ack??0,held:m.players[id]?.held??0,cooldown:0,move:'run',animation:0}
+    return {id,team:side,keeper:slot===0,x:kickoff?-.65*direction(side):home.x*direction(side),z:kickoff?0:home.z,vx:0,vz:0,facing:side===0?0:Math.PI,ack:m.players[id]?.ack??0,held:m.players[id]?.held??0,cooldown:0,stamina:1,tired:false,dashing:false,move:'run',animation:0}
   })
   m.ball=ballAt()
   m.ball.owner=team*f.count+f.count-1
@@ -74,9 +74,20 @@ function markOffside(m:Match,p:PlayerSnapshot) {
   const line=Math.max(0,m.ball.x*dir,defenders[1])
   m.offside=m.players.filter(q=>q.team===p.team && q!==p && q.x*dir>line+.12).map(q=>q.id)
 }
+/** Seconds a full bar of energy lasts, seconds to refill it, and the level where a tired player can dash again. */
+export const dashSeconds=3
+export const recoverSeconds=5
+export const freshAgain=.3
+function spendEnergy(p:PlayerSnapshot,i:InputState) {
+  p.dashing=(i.buttons&buttons.dash)!==0 && !p.tired && p.move!=='bicycle' && Math.hypot(i.x,i.z)>.15
+  p.stamina=clamp(p.stamina+(p.dashing?-dt/dashSeconds:dt/recoverSeconds),0,1)
+  if (p.stamina===0) p.tired=true
+  else if (p.stamina>=freshAgain) p.tired=false
+}
 export function movePlayer(p:PlayerSnapshot,i:InputState,f:Pitch,carrying=false) {
   const n=Math.max(1,Math.hypot(i.x,i.z))
-  const speed=(i.buttons&buttons.dash?10.6:7.2)*(carrying?.88:1)
+  spendEnergy(p,i)
+  const speed=(p.dashing?10.6:7.2)*(carrying?.88:1)
   if (p.move==='bicycle') {
     p.vx*=bicycleDamping
     p.vz*=bicycleDamping
@@ -99,6 +110,7 @@ function acknowledgeInputs(m:Match,inputs:ReadonlyMap<number,InputState>) {
     const i=inputs.get(p.id)??idle
     p.ack=i.seq
     p.held=i.buttons
+    p.dashing=false
   }
 }
 
@@ -159,7 +171,7 @@ export function step(m:Match,inputs:ReadonlyMap<number,InputState>) {
     if (p.move!=='bicycle' && b.owner===null && b.y<.8 && close<.96 && !b.lock) {
       b.owner=p.id
       b.lock=24
-    } else if (p.move!=='bicycle' && b.owner!==null && b.owner!==p.id && m.players[b.owner].team!==p.team && close<1.2 && i.buttons&buttons.dash && !b.lock) {
+    } else if (p.move!=='bicycle' && b.owner!==null && b.owner!==p.id && m.players[b.owner].team!==p.team && close<1.2 && i.buttons&buttons.dash && !p.tired && !b.lock) {
       b.owner=p.id
       b.lock=28
     }

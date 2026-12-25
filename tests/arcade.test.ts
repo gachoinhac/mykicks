@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {ClientNet} from '../client/src/net/clientNet'
 import {formats} from '../shared/formats'
-import {contactTick,goalPauseTicks,hz,makeMatch,matchSeconds,restartSeconds,step} from '../shared/physics'
+import {contactTick,dashSeconds,freshAgain,recoverSeconds,goalPauseTicks,hz,makeMatch,matchSeconds,restartSeconds,step} from '../shared/physics'
 import {decode,version} from '../shared/protocol'
 import {buttons,formatIds,idle,type InputState,type Match} from '../shared/types'
 import {GoalReplay} from '../client/src/game/goalReplay'
@@ -21,6 +21,43 @@ test('all formats field complete teams with keepers, and stay within bounds',()=
     assert.equal(m.players.filter(p=>p.keeper).length,2)
     for (let n=0;n<650;n++) input(m,buttons.dash,1,1)
     assert.ok(m.players.every(p=>Math.abs(p.x)<f.length/2 && Math.abs(p.z)<f.width/2))
+  }
+})
+
+test('dashing burns energy, stops when empty and works again after a rest',()=>{
+  const m=makeMatch('11v11'),p=m.players[10]
+  m.ball={...m.ball,owner:null,x:0,z:20}
+  // Runs in circles, so the touchline never slows the player.
+  const run=(held:number,n=m.tick)=>input(m,held,Math.cos(n/20),Math.sin(n/20),p.id)
+  for (let n=0;n<30;n++) run(0)
+  assert.equal(p.dashing,false)
+  assert.equal(p.stamina,1)
+  const jog=Math.hypot(p.vx,p.vz)
+  let ticks=0
+  while (!p.tired && ticks<1000) { run(buttons.dash);ticks++ }
+  assert.ok(Math.abs(ticks-dashSeconds*hz)<=2,`lasted ${ticks} ticks`)
+  assert.ok(Math.hypot(p.vx,p.vz)>jog*1.2)
+  for (let n=0;n<30;n++) run(buttons.dash)
+  assert.equal(p.dashing,false,'holding the button does nothing while tired')
+  assert.ok(Math.hypot(p.vx,p.vz)<jog*1.1)
+  ticks=30
+  while (p.tired && ticks<1000) { run(0);ticks++ }
+  assert.ok(Math.abs(ticks-freshAgain*recoverSeconds*hz)<=2,`rested ${ticks} ticks`)
+  run(buttons.dash)
+  assert.equal(p.dashing,true)
+  for (let n=0;n<recoverSeconds*hz;n++) run(0)
+  assert.equal(p.stamina,1)
+  input(m,buttons.dash,0,0,p.id)
+  assert.equal(p.dashing,false,'standing still is not a dash')
+})
+
+test('a tired player cannot take the ball by dashing',()=>{
+  for (const tired of [false,true]) {
+    const m=makeMatch('3v3'),owner=m.players[2],rival=m.players[5]
+    Object.assign(rival,{x:owner.x+.9,z:owner.z,stamina:tired?.1:1,tired})
+    m.ball.lock=0
+    input(m,buttons.dash,0,0,rival.id)
+    assert.equal(m.ball.owner,tired?owner.id:rival.id)
   }
 })
 

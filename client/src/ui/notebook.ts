@@ -91,6 +91,7 @@ export function notebook(root:HTMLElement) {
         <p><strong>2P</strong> · Teal dùng WASD, F/G/H/Shift trái/T. Orange dùng phím mũi tên, J/K/L/Shift phải/I.</p>
         <p><strong>GAMEPAD</strong> · Stick trái, B sút, A chuyền, LB lốp, RB tăng tốc, LT chọc khe.</p>
         <p>Giữ DASH để tranh bóng. Giữ DASH khi nhấn CHIP để tự tâng. Nhấn SHOT khi bóng bổng ở gần để móc bóng.</p>
+        <p>DASH tốn thể lực, xem ở vòng vàng dưới chân. Cạn thể lực thì chạy thường một lúc để hồi.</p>
       </div>
       <div class="remaps" id="remaps"></div>
       <label>Vị trí cần ảo <select id="stick"><option value="left">Trái</option><option value="right">Phải</option></select></label>

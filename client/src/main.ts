@@ -584,6 +584,8 @@ function frame(now:number) {
   document.documentElement.classList.toggle('reviewing',Boolean(highlight))
   game.setSecondPlayer(secondary)
   game.render(highlight??lastRendered,player,elapsed,!playing&&!highlight,highlight?replay.cameraShot:undefined)
+  const runner=lastRendered.players[player]
+  if (runner) controller.energy(runner.stamina,runner.tired)
   ui.score(lastRendered,state==='local'||state==='online'?virtualClockRate:1)
   const callout=ui.el('action-callout')
   callout.hidden=Boolean(highlight)||now>calloutUntil || state==='lobby' || state==='connecting'

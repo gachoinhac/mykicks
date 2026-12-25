@@ -22,6 +22,11 @@ export interface PlayerSnapshot {
   ack: number
   held: number
   cooldown: number
+  /** Energy for dashing, 0 to 1. */
+  stamina: number
+  /** Ran dry: no dash until some energy is back. */
+  tired: boolean
+  dashing: boolean
   move: 'run' | 'kick' | 'throw' | 'bicycle' | 'celebrate'
   animation: number
 }

@@ -28,6 +28,12 @@
 .touch-pass{--dx:2.050;--dy:-.270;--tilt:4deg}
 .touch-thru{--dx:1.875;--dy:.970;--tilt:-5deg}
 .touch-dash{--dx:.970;--dy:1.875;--tilt:4deg}
+.touch-dash::before{content:"";position:absolute;inset:-9%;z-index:1;border-radius:50%;pointer-events:none;
+  background:conic-gradient(var(--fuel,#ffd034) calc(var(--energy,1)*1turn),#17273d8c 0);
+  -webkit-mask:radial-gradient(farthest-side,#0000 calc(100% - 6px),#000 calc(100% - 5px));mask:radial-gradient(farthest-side,#0000 calc(100% - 6px),#000 calc(100% - 5px))}
+.touch-dash span,.touch-dash kbd{z-index:2}
+.touch-dash.tired{--fuel:#ed4029}
+.touch-dash.tired .touch-art{filter:grayscale(.9);opacity:.7}
 .touch-chip{--dx:-.270;--dy:2.050;--tilt:-4deg}
 .touch-controls[data-side="right"] .touch-button{right:auto;left:calc(var(--s)*(.76 - var(--size)/2 + var(--dx,0)))}
 .touch-button.pressed{transform:translateY(3px) rotate(-5deg) scale(.9)}

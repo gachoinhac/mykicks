@@ -1,7 +1,7 @@
 import * as T from 'three'
 import type {PlayerRig} from './rig'
 
-const life=.40,gap=.52,dashSpeed=8
+const life=.40,gap=.52
 const vertexShader=`
   #include <common>
   #include <skinning_pars_vertex>
@@ -35,7 +35,7 @@ const fragmentShader=`
 
 interface Ghost {body:T.SkinnedMesh;mask:T.SkinnedMesh;look:T.ShaderMaterial;skeleton:T.Skeleton;age:number}
 
-/** Blurred after-images of a sprinting player: frozen copies of the pose that swell and fade. */
+/** Blurred after-images of a dashing player: frozen copies of the pose that swell and fade. */
 export class DashGhosts {
   readonly group=new T.Group()
   private pool:Ghost[]=[]
@@ -64,8 +64,8 @@ export class DashGhosts {
   }
 
   /** Call after the rig has taken its pose. */
-  follow(rig:PlayerRig,speed:number,color:number) {
-    if (speed<dashSpeed || rig.modelled) { this.last.delete(rig);return }
+  follow(rig:PlayerRig,dashing:boolean,color:number) {
+    if (!dashing || rig.modelled) { this.last.delete(rig);return }
     const at=rig.root.position,before=this.last.get(rig)
     if (before && before.distanceTo(at)<gap) return
     this.last.set(rig,(before??new T.Vector3()).copy(at))
