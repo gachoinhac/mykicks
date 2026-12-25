@@ -1,4 +1,12 @@
-import { buttons, idle, type InputState } from '../../../shared/types'
+import { buttons, idle, type Action, type InputState } from '../../../shared/types'
+
+/** What the face and shoulder buttons are called on the connected pad. */
+export function gamepadLabels(slot = 0): Record<Action,string> {
+  const pad = [...(navigator.getGamepads?.() ?? [])].filter(p => p?.connected)[slot]
+  return /054c|playstation|dualshock|dualsense/i.test(pad?.id ?? '')
+    ? {pass:'✕',shot:'○',chip:'L1',dash:'R1',thru:'L2'}
+    : {pass:'A',shot:'B',chip:'LB',dash:'RB',thru:'LT'}
+}
 
 function deadzone(x:number,z:number) {
   const magnitude = Math.hypot(x,z)

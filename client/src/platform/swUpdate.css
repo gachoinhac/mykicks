@@ -1,11 +1,11 @@
 .update-banner:not([hidden]) {
   position: absolute;
   z-index: 10;
-  inset: max(74px, calc(env(safe-area-inset-top) + 66px)) max(14px, env(safe-area-inset-right)) auto auto;
+  inset: max(74px, calc(var(--safe-top) + 66px)) max(14px, var(--safe-right)) auto auto;
   display: flex;
   align-items: center;
   gap: .7rem;
-  max-width: calc(100% - max(28px, env(safe-area-inset-left) + env(safe-area-inset-right)));
+  max-width: calc(100% - max(28px, var(--safe-left) + var(--safe-right)));
   padding: .55rem .7rem;
   border: 1px solid #29362e;
   background: #fff1d5;

@@ -3,10 +3,15 @@ import {formats} from '../../../shared/formats'
 import {clamp} from '../../../shared/physics'
 import type {Match} from '../../../shared/types'
 import type {ReplayCameraShot} from './goalReplay'
-export type CameraMode = 'side'|'close'|'auto'
+/** 'steady' and 'wide' hold still until the ball nears the edge of the picture; 'auto' and 'close' chase it. */
+export const cameraModes=['steady','wide','auto','close'] as const
+export type CameraMode=typeof cameraModes[number]
 export class BallCamera {
   readonly lens = new T.PerspectiveCamera(40,1,.1,250)
-  mode:CameraMode='auto'
+  mode:CameraMode='steady'
+  private readonly centre=new T.Vector2()
+  private readonly drift=new T.Vector2()
+  private readonly lastBall=new T.Vector2()
   private anchor=new T.Vector3()
   private offset=new T.Vector3()
   private look=new T.Vector3()
@@ -93,23 +98,74 @@ export class BallCamera {
     this.lens.lookAt(this.focus)
   }
 
+  /** A tripod view: one height, one zoom, no shake. It pans gently and only when play leaves the middle of the picture. */
+  private hold(match:Match,dt:number) {
+    const {ball}=match,pitch=formats[match.format]
+    const wide=this.mode==='wide',portrait=this.lens.aspect<.85
+    const tangent=Math.tan(T.MathUtils.degToRad(this.lens.fov/2)),half=tangent*this.lens.aspect
+    const distance=wide?Math.min((pitch.length/2+1.5)/half+pitch.width*.36,portrait?36:64):pitch.zoom*(portrait?1.85:1.42)
+    const rise=wide?.68:.56,back=Math.sqrt(1-rise*rise)
+    // Ground reach from the aim point: short toward the lens, long away from it.
+    const tilt=Math.asin(rise),lens=T.MathUtils.degToRad(this.lens.fov/2)
+    const near=distance*(back-rise/Math.tan(tilt+lens)),far=distance*(rise/Math.tan(Math.max(.05,tilt-lens))-back)
+    const width=(z:number)=>half*(distance-(z-this.centre.y)*back)
+    const jumped=!this.initialized || Math.hypot(ball.x-this.lastBall.x,ball.z-this.lastBall.y)>3
+    this.lastBall.set(ball.x,ball.z)
+    // Quiet zone, hard edge and pitch limit are all given as [behind, ahead] of the aim point.
+    const pan=(axis:'x'|'y',at:number,speed:number,quiet:[number,number],edge:[number,number],from:number,to:number)=>{
+      const aim=at+clamp(speed*.10,-1.4,1.4)
+      const low=Math.min(from,(from+to)/2),high=Math.max(to,(from+to)/2)
+      // A kickoff moves the ball in one step. Cutting is calmer than whipping across the pitch.
+      if (jumped) {
+        this.centre[axis]=clamp(aim,low,high)
+        this.drift[axis]=0
+      } else {
+        const target=clamp(clamp(this.centre[axis],aim-quiet[1],aim+quiet[0]),low,high)
+        // Critically damped spring: eases in and out and never overshoots.
+        const omega=2/(wide?.8:.55),x=omega*dt,decay=1/(1+x+.48*x*x+.235*x*x*x)
+        const change=this.centre[axis]-target,temp=(this.drift[axis]+omega*change)*dt
+        this.drift[axis]=(this.drift[axis]-omega*temp)*decay
+        this.centre[axis]=target+(change+temp)*decay
+      }
+      const kept=clamp(this.centre[axis],at-edge[1],at+edge[0])
+      if (kept!==this.centre[axis]) {
+        this.centre[axis]=kept
+        this.drift[axis]=speed
+      }
+    }
+    const endZ=pitch.width/2+1
+    pan('y',ball.z,ball.vz,[far*.40,near*.45],[far*.80,near*.84],-endZ+far*.75,endZ-near*.88)
+    const edge=width(ball.z)*.86,view=width(this.centre.y),room=pitch.length/2+1.5-view*.92
+    pan('x',ball.x,ball.vx,[view*.38,view*.38],[edge,edge],-room,room)
+    this.initialized=true
+    this.focus.set(this.centre.x,.9,this.centre.y)
+    this.lens.position.set(this.centre.x,.9+distance*rise,this.centre.y+distance*back)
+    this.lens.lookAt(this.focus)
+  }
+
+  setMode(mode:CameraMode) {
+    if (mode===this.mode) return
+    this.mode=mode
+    this.reset()
+  }
+
   update(match:Match,id:number,dt:number,shake:number,showcase=false) {
     if (showcase) return this.photograph(match,dt)
+    if (this.mode==='steady' || this.mode==='wide') return this.hold(match,dt)
     const f=formats[match.format]
     const {ball}=match
     const player=match.players[id]
     const portrait=this.lens.aspect<.85
     this.time+=dt
     this.action=Math.max(0,this.action-dt*1.5)
-    const side=this.mode==='side'
     const kicker=match.players.find(p=>p.move==='bicycle' && Math.hypot(p.x-ball.x,p.z-ball.z)<3)
-    const windingUp=!!kicker && !side && !showcase
+    const windingUp=!!kicker
     this.aerial=T.MathUtils.damp(this.aerial,windingUp?1:0,windingUp?19:5,dt)
     const ballSpeed=Math.hypot(ball.vx,ball.vz)
     const traveling=ball.owner===null&&!showcase
     const flightTarget=traveling?T.MathUtils.smoothstep(ballSpeed,4,19):0
     this.flight=T.MathUtils.damp(this.flight,flightTarget,traveling?12:5,dt)
-    const chase=this.mode==='close'?1:side?0:.67+this.action*.33
+    const chase=this.mode==='close'?1:.67+this.action*.33
     const defaultZoom=f.zoom*(portrait?1.2:1.11)
     const normalZoom=T.MathUtils.lerp(defaultZoom,(portrait?11:10.1)+.13*(f.zoom-13),chase)
     const zoom=T.MathUtils.lerp(normalZoom+this.flight*(portrait?1.3:1),portrait?8:6.7,this.aerial)
@@ -127,11 +183,11 @@ export class BallCamera {
     const x=ball.x+this.composition.x
     const z=ball.z+this.composition.y
     const y=T.MathUtils.lerp(1.72,Math.max(1.32,ball.y*.8),Math.max(chase,this.flight*.44))
-    const follow=1-Math.exp(-dt*((portrait?14:chase>0?9:5)+this.flight*3))
+    const follow=1-Math.exp(-dt*((portrait?14:9)+this.flight*3))
     this.look.set(showcase&&!portrait?x-2.7:x,showcase?1.2:y,z)
     if (showcase) this.offset.set(-zoom*.53,zoom*.40,zoom*.95)
     else {
-      const height=T.MathUtils.lerp(side?.49:.51-.12*chase,.17,this.aerial)
+      const height=T.MathUtils.lerp(.51-.12*chase,.17,this.aerial)
       this.offset.set(this.mode==='close'?-zoom*.1*(1-this.aerial):0,zoom*height,zoom)
     }
     if (!this.initialized) {

@@ -1,5 +1,6 @@
 /* After-school notebook look: torn cream paper, navy ink and yellow highlighter. Loaded after style.css and touch.css. */
-:root{--ink:#17273d;--paper:#fff6e0;--shade:#f3e4c2;--teal:#1b8f93;--orange:#e9532c;--mark:#ffd034;--mint:#a5e6da;
+:root{--safe-top:env(safe-area-inset-top);--safe-right:env(safe-area-inset-right);--safe-bottom:env(safe-area-inset-bottom);--safe-left:env(safe-area-inset-left);
+  --ink:#17273d;--paper:#fff6e0;--shade:#f3e4c2;--teal:#1b8f93;--orange:#e9532c;--mark:#ffd034;--mint:#a5e6da;
   --loud:"Segoe UI Black","Arial Black","Roboto Black",system-ui,sans-serif;
   --drop:drop-shadow(0 2px 0 #17273d2e) drop-shadow(0 5px 7px #0c1c1e52)}
 .paper-filters{position:absolute;width:0;height:0}
@@ -122,6 +123,16 @@ dialog.sheet{background:repeating-linear-gradient(0deg,transparent 0 27px,#3f82a
 .reviewing .round-end{visibility:hidden}
 @media(prefers-reduced-motion:reduce){.round-end button{animation:none}}
 
+/* Shown while a room votes on skipping the replay */
+.skip-note{position:absolute;z-index:4;left:50%;top:46%;transform:translateX(-50%) rotate(-1.5deg);width:max-content;max-width:88%;isolation:isolate;padding:9px 18px;color:var(--ink);font:italic 900 clamp(13px,1.6vw,17px)/1.2 var(--loud);pointer-events:none}
+.skip-note::before{content:"";position:absolute;z-index:-1;inset:0;background:var(--mark);filter:url(#torn-scrap) var(--drop)}
+.replay-auto{display:flex;align-items:center;gap:7px;min-height:44px;padding:0 6px;font-weight:800;font-size:13px;white-space:nowrap;cursor:pointer}
+.replay-auto input{width:20px;height:20px;margin:0;accent-color:var(--teal)}
+.replay .replay-skip[aria-pressed=true]{background:var(--mint)}
+.replay-skip b:not(:empty){margin-left:6px}
+@media(max-height:490px){.replay-auto{min-height:36px;font-size:12px}}
+@media(min-width:600px){.replay-auto{position:absolute;top:8px;right:16px}}
+
 /* Replay as a paper strip */
 .replay:not([hidden]){color:var(--ink);border-radius:0;padding:12px 18px 14px}
 .replay button{background:#fffaf0;color:var(--ink);border:2px solid var(--ink);border-radius:9px 7px 10px 6px;box-shadow:0 2px 0 #17273d47}
@@ -160,6 +171,7 @@ dialog.sheet{background:repeating-linear-gradient(0deg,transparent 0 27px,#3f82a
   .clock-track{top:calc(100% + 32px)}
   .tools{padding:2px 3px}
   .tools button{width:32px}
+  .tools{display:grid;grid-template-columns:repeat(4,auto);justify-content:end}
   .tools .icon{width:19px;height:19px}
   .match-note{font-size:10px;padding:5px 9px;margin-top:20px}
   .identity{font-size:11px;padding:4px 10px;margin-top:22px}

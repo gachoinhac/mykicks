@@ -60,6 +60,7 @@ wss.on('connection',socket=>{
     }
     if (message.type==='create') rooms.create(socket,message.format,message.venue)
     else if (message.type==='join') rooms.join(socket,message.code,message.token)
+    else if (message.type==='skip') rooms.voteSkip(socket)
     else rooms.input(socket,message.input)
   })
 })

@@ -44,6 +44,14 @@ Góc máy|Camera angle|มุมกล้อง|机位|카메라 앵글|Ángulo 
 Xem lại các bàn thắng|Watch the goals|ดูประตูย้อนหลัง|回看进球|골 다시 보기|Ver los goles
 Sơ đồ đội hình 3D|3D formation board|แผนผังทีม 3 มิติ|3D 阵型图|3D 포메이션 보드|Pizarra táctica 3D
 Lúc giao bóng|At kick-off|ตอนเริ่มเล่น|开球时|킥오프 때|En el saque
+Êm mắt|Steady|นิ่ง|平稳|안정|Estable
+Toàn sân|Whole pitch|ทั้งสนาม|全场|경기장 전체|Campo entero
+Bám bóng|Chase|ตามบอล|追球|공 따라가기|Persecución
+Đổi góc nhìn|Change view|เปลี่ยนมุมมอง|切换视角|시점 변경|Cambiar vista
+Xoay ngang|Turn sideways|หมุนแนวนอน|横屏|가로로 돌리기|Girar en horizontal
+Tự bỏ qua|Auto-skip|ข้ามอัตโนมัติ|自动跳过|자동 건너뛰기|Saltar siempre
+Tự bỏ qua phát lại|Auto-skip replays|ข้ามรีเพลย์อัตโนมัติ|自动跳过回放|리플레이 자동 건너뛰기|Saltar repeticiones
+Bỏ qua phát lại {votes}/{need} · chờ người còn lại|Skip replay {votes}/{need} · waiting for the others|ข้ามรีเพลย์ {votes}/{need} · รอผู้เล่นอื่น|跳过回放 {votes}/{need} · 等待其他玩家|리플레이 건너뛰기 {votes}/{need} · 다른 플레이어 대기 중|Saltar repetición {votes}/{need} · esperando a los demás
 Nhạc nền|Background music|เพลงประกอบ|背景音乐|배경 음악|Música de fondo
 Luôn hiện|Always|แสดงตลอด|始终显示|항상 표시|Siempre
 Tắt|Off|ปิด|关闭|끄기|Desactivada

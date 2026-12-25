@@ -1,6 +1,6 @@
 /* Coloured construction paper on torn cream scraps: SHOT is a comic burst under the thumb, the other four sit on an arc around it. Art in touchArt.ts. */
 .touch-controls{position:absolute;z-index:3;display:flex;align-items:end;justify-content:space-between;pointer-events:none;
-  inset:auto max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));--touch-size:56px;--line:#17273d}
+  inset:auto max(16px,var(--safe-right)) max(16px,var(--safe-bottom)) max(16px,var(--safe-left));--touch-size:56px;--line:#17273d}
 .touch-controls[hidden]{display:none}
 .touch-controls[data-side="right"]{flex-direction:row-reverse}
 .touch-stick,.touch-button{pointer-events:auto;touch-action:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
@@ -13,19 +13,22 @@
 .touch-stick{position:relative;display:grid;place-items:center;width:calc(min(var(--touch-size),17vw)*2.15);aspect-ratio:1;border-radius:50%}
 .touch-knob{position:relative;z-index:1;display:block;width:42%;aspect-ratio:1;border-radius:50%;filter:drop-shadow(0 3px 0 #17273d66);pointer-events:none}
 
-.touch-actions{--s:min(var(--touch-size),17vw);position:relative;width:calc(var(--s)*2.860);height:calc(var(--s)*2.860)}
-.touch-button{--size:1.060;--tilt:0deg;position:absolute;right:calc(var(--s)*(.76 - var(--size)/2 + var(--dx,0)));bottom:calc(var(--s)*(.76 - var(--size)/2 + var(--dy,0)));
+.touch-actions{--s:min(var(--touch-size),15vw);position:relative;width:calc(var(--s)*3.340);height:calc(var(--s)*3.340)}
+.touch-button{--size:1.0;--tilt:0deg;position:absolute;right:calc(var(--s)*(.76 - var(--size)/2 + var(--dx,0)));bottom:calc(var(--s)*(.76 - var(--size)/2 + var(--dy,0)));
   width:calc(var(--s)*var(--size));height:calc(var(--s)*var(--size));min-width:0;min-height:0;padding:0;border-radius:50%;
   font:italic 900 clamp(9px,calc(var(--s)*.190),14px)/1 "Segoe UI Black","Arial Black","Roboto Black",system-ui,sans-serif;letter-spacing:-.01em;transition:transform .08s ease-out}
 /* Name tag pasted over the lower edge. */
 .touch-button span{position:absolute;left:50%;bottom:3%;padding:.22em .50em .26em;background:#fff6e0;box-shadow:0 1.500px 0 #17273d59;clip-path:polygon(0 12%,97% 0,100% 88%,3% 100%);transform:translateX(-50%) rotate(var(--tilt))}
-.touch-button::after{content:"";position:absolute;inset:-3px;border-radius:50%}
+/* Key cap for the device in use. */
+.touch-button kbd{position:absolute;top:-5%;right:-7%;min-width:1.75em;padding:.30em .38em .34em;border:2px solid #fff6e0;border-radius:.45em;background:var(--line);color:#fff6e0;box-shadow:0 2px 0 #17273d59;font:800 clamp(10px,calc(var(--s)*.205),14px)/1 system-ui,sans-serif;text-align:center;transform:rotate(5deg);pointer-events:none}
+.touch-shot kbd{top:5%;right:1%;font-size:clamp(12px,calc(var(--s)*.250),17px)}
+.touch-button.pressed kbd{background:#ffd034;color:var(--line)}
 .touch-shot{--size:1.560;--tilt:-4deg;font-size:clamp(13px,calc(var(--s)*.290),20px)}
 .touch-shot span{background:#ffd034;bottom:7%}
-.touch-pass{--dx:1.610;--dy:-.270;--tilt:4deg}
-.touch-thru{--dx:1.440;--dy:.780;--tilt:-5deg}
-.touch-dash{--dx:.660;--dy:1.500;--tilt:4deg}
-.touch-chip{--dx:-.270;--dy:1.610;--tilt:-4deg}
+.touch-pass{--dx:2.050;--dy:-.270;--tilt:4deg}
+.touch-thru{--dx:1.875;--dy:.970;--tilt:-5deg}
+.touch-dash{--dx:.970;--dy:1.875;--tilt:4deg}
+.touch-chip{--dx:-.270;--dy:2.050;--tilt:-4deg}
 .touch-controls[data-side="right"] .touch-button{right:auto;left:calc(var(--s)*(.76 - var(--size)/2 + var(--dx,0)))}
 .touch-button.pressed{transform:translateY(3px) rotate(-5deg) scale(.9)}
 .touch-button.pressed .touch-art{transform:scale(1.12)}

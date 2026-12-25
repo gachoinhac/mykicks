@@ -14,6 +14,8 @@ export function notebook(root:HTMLElement) {
       <div class="score" id="score" aria-label="Tỉ số trận đấu"><span class="teal">00</span><b>:</b><span class="orange">00</span><time id="timer" aria-label="Thời gian còn lại">30:00</time><i class="clock-track" aria-hidden="true"><b id="clock-progress"></b></i></div>
       <div class="tools">
         <button id="highlights" title="Xem lại các bàn thắng" aria-label="Xem lại các bàn thắng" hidden>${icon('replay')}</button>
+        <button id="view" title="Đổi góc nhìn" aria-label="Đổi góc nhìn" hidden>${icon('view')}</button>
+        <button id="turn" title="Xoay ngang" aria-label="Xoay ngang" aria-pressed="false" hidden>${icon('turn')}</button>
         <button id="mute" title="Âm thanh" aria-label="Tắt âm thanh" aria-pressed="false">${icon('sound')}</button>
         <button id="night" title="Ngày đêm và thời tiết" aria-label="Ngày đêm và thời tiết" aria-haspopup="dialog">${icon('sun')}</button>
         <button id="fullscreen" title="Toàn màn hình" aria-label="Toàn màn hình" aria-pressed="false">${icon('expand')}</button>
@@ -29,6 +31,7 @@ export function notebook(root:HTMLElement) {
     </nav>
     <div id="replay-frame" class="replay-frame" aria-hidden="true" hidden><i></i><i></i><i></i><i></i><span>REPLAY</span></div>
     ${replayMarkup}
+    <div id="skip-note" class="skip-note" role="status" hidden></div>
     <div id="action-callout" class="action-callout" aria-live="polite" hidden></div>
     <div id="touch" class="touch-layer" hidden></div>
     <div id="updates" class="updates"></div>
@@ -77,8 +80,9 @@ export function notebook(root:HTMLElement) {
       <p id="room-code" hidden></p>
       <label>Thiết bị <select id="mode"><option value="keys">KEYS</option><option value="2p">2P TEAL / 2P ORANGE · Cùng máy</option><option value="gamepad">GAMEPAD</option><option value="touch">TOUCH</option></select></label>
       <label>Độ khó AI <select id="difficulty"><option value="rookie">Rookie · Dễ</option><option value="street" selected>Street Rivals · Vừa</option><option value="champions">Champions · Khó</option></select></label>
-      <label>Camera <select id="camera"><option value="auto">Tự động</option><option value="close">Cận bóng</option><option value="side">Ngang sân</option></select></label>
+      <label>Camera <select id="camera"><option value="steady">Êm mắt</option><option value="wide">Toàn sân</option><option value="auto">Bám bóng</option><option value="close">Cận bóng</option></select></label>
       <label>Sơ đồ đội hình 3D <select id="formation-board"><option value="kickoff">Lúc giao bóng</option><option value="always">Luôn hiện</option><option value="off">Tắt</option></select></label>
+      <label>Tự bỏ qua phát lại <input id="auto-skip-setting" type="checkbox"></label>
       <label>Nhạc nền <input id="music" type="checkbox" checked></label>
       <label>Hiện nút cảm ứng <input id="touch-overlay" type="checkbox"></label>
       <label>Khóa phím chơi trong trận <input id="key-capture" type="checkbox" checked></label>
@@ -207,6 +211,15 @@ export function notebook(root:HTMLElement) {
     bubble.style.setProperty('--x',String(Math.round(Math.max(half,Math.min(root.clientWidth-half,at.x)))))
     bubble.style.setProperty('--y',String(Math.round(Math.max(top,Math.min(root.clientHeight-120,at.y)))))
   }
+  function skipVotes(votes:readonly [number,number]|null,mine:boolean,watching:boolean) {
+    const count=votes?votes.join('/'):'',note=el('skip-note')
+    if (el('skip-votes').textContent!==count) el('skip-votes').textContent=count
+    el('skip-replay').setAttribute('aria-pressed',String(Boolean(votes)&&mine))
+    note.hidden=!votes || watching
+    if (!votes) return
+    const text=t('Bỏ qua phát lại {votes}/{need} · chờ người còn lại',{votes:votes[0],need:votes[1]})
+    if (note.textContent!==text) note.textContent=text
+  }
   /** Way on from a finished match, kept just under the torn result banner. */
   function roundEnd(show:boolean) {
     const nav=el('round-end')
@@ -236,5 +249,5 @@ export function notebook(root:HTMLElement) {
     el('match-note').hidden=!active
     root.classList.toggle('playing',active)
   }
-  return {el,status,select,score,celebration,note,say,pointBubble,roundEnd,showMatch}
+  return {el,status,select,score,celebration,note,say,pointBubble,roundEnd,skipVotes,showMatch}
 }

@@ -21,6 +21,8 @@ const shapes={
   back:'<path class="solid" d="M20 6 7 16l13 10z"/><path d="M26 6v20"/>',
   forward:'<path class="solid" d="m12 6 13 10-13 10z"/><path d="M6 6v20"/>',
   camera:'<rect x="3" y="9" width="18" height="15" rx="3"/><path class="solid" d="m21 14 8-4v13l-8-4z"/>',
+  turn:'<rect x="3" y="13" width="17" height="11" rx="2.500"/><path d="M14 5c7-1 13 4 13 12"/><path d="m22.500 13.500 4.500 4 3-5"/>',
+  view:'<path d="M3 16c4-7 8.500-9.500 13-9.500S25 9 29 16c-4 7-8.500 9.500-13 9.500S7 23 3 16z"/><circle class="solid" cx="16" cy="16" r="4"/>',
   previous:'<path d="M20 5 9 16l11 11"/>',
   arrowBack:'<path d="M28 17c-7-2.500-14-2.500-22-.5"/><path d="M14 7.500 5 16.500l10 8"/>',
   arrowOn:'<path d="M4 17c7-2.500 14-2.500 22-.5"/><path d="m18 7.500 9 9-10 8"/>',

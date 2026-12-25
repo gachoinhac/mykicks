@@ -185,6 +185,14 @@ export function paintTurf(f:Pitch,venue:Venue):TurfMaps {
     g.clip()
     blotch(110,court?'#7fa2a6':tone.tip,1,4.6,court?.25:.30)
     blotch(110,tone.deep,1,4.4,.42)
+    if (venue==='park') {
+      // Mown grass fades into the meadow. From a high camera a hard edge reads as a dark band.
+      g.filter='blur(16px)'
+      g.strokeStyle=tone.outer
+      g.lineWidth=.9*scale
+      g.strokeRect(left,top,pw,ph)
+      g.filter='none'
+    }
     if (!court) {
       for (const side of [-1,1]) {
         const x=X(side*(f.length/2-.6)),y=Z(0),r=2.4*scale

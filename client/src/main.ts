@@ -1,8 +1,11 @@
 import {buttons, formatIds, idle, type Action, type Format, type InputState, type Match} from '../../shared/types'
 import {formats} from '../../shared/formats'
-import {hz, makeMatch, step, virtualMatchTicks} from '../../shared/physics'
+import {hz, makeMatch, step, virtualMatchTicks, watchingGoal} from '../../shared/physics'
 import {botInputs} from '../../server/src/botAI'
 import {GameScene} from './game/scene'
+import {cameraModes,type CameraMode} from './game/camera'
+import {screenDocument,shell} from './platform/shell'
+import {readSetting,saveSetting} from './platform/settings'
 import {GoalReplay} from './game/goalReplay'
 import {setClubCosmetic} from './game/rig'
 import {Controller} from './input/controller'
@@ -33,14 +36,31 @@ const inputCode=join.querySelector('input')!
 const controller=new Controller(ui.el('touch'))
 const online=new ClientNet()
 const replay=new GoalReplay()
-const refreshReplay=replayControls(ui.el,replay,()=>closeReplay())
+const refreshReplay=replayControls(ui.el,replay,()=>askSkip())
 function closeReplay() {
   replay.skip()
   // The match waited for the replay, so go straight to the restart.
   if (state==='local' && local.event?.kind==='goal' && local.pause>1 && !modeFinished) local.pause=1
 }
+/** Online, a goal break ends early only when every player in the room wants it to. */
+function askSkip() {
+  if (state==='online' && online.match && watchingGoal(online.match)) online.voteSkip()
+  else closeReplay()
+}
+const autoSkips=[ui.el<HTMLInputElement>('auto-skip'),ui.el<HTMLInputElement>('auto-skip-setting')]
+let autoSkip=readSetting('autoSkip')==='on'
+for (const box of autoSkips) {
+  box.checked=autoSkip
+  box.onchange=()=>{
+    autoSkip=box.checked
+    for (const other of autoSkips) other.checked=autoSkip
+    saveSetting('autoSkip',autoSkip?'on':'off')
+    box.blur()
+    if (autoSkip && replay.visible) askSkip()
+  }
+}
 ui.el('highlights').onclick=()=>{
-  if (replay.visible) closeReplay()
+  if (replay.visible) askSkip()
   else replay.open(-1)
 }
 registerOrientation()
@@ -127,9 +147,19 @@ const hints=():[string,string][]=>selectedMode==='2p'
   :selectedMode==='gamepad'
     ?[['L-STICK',t('Di chuyển')],['A','Pass'],['B','Shot'],['LB','Chip'],['RB','Dash'],['LT','Thru']]
     :[['WASD',t('Di chuyển')],['J','Shot'],['K','Pass'],['L','Chip'],['SHIFT','Dash'],['I','Thru']]
+function syncTurn() {
+  const button=ui.el('turn'),phone=shell()
+  button.hidden=!phone?.upright || state==='lobby' || state==='connecting'
+  button.setAttribute('aria-pressed',String(Boolean(phone?.turned)))
+}
+if (shell()) shell()!.onchange=syncTurn
+ui.el('turn').onclick=()=>shell()?.toggle()
 const refresh=()=>{
   const active=state==='local'||state==='online'
   const canPlay=active&&!controls.open&&!atmosphere.open
+  shell()?.setPlaying(active)
+  ui.el('view').hidden=!active
+  syncTurn()
   controller.setEnabled(canPlay)
   ui.showMatch(active,canPlay&&(selectedMode==='touch'||touchOverlay.checked),hints())
 }
@@ -259,11 +289,12 @@ function updateAtmosphere() {
   setIcon(ui.el('night'),weather==='rain'?'rain':weather==='snow'?'snow':night?'moon':'sun')
 }
 const fullscreen=ui.el<HTMLButtonElement>('fullscreen')
-const fullscreenRoot=document.documentElement as HTMLElement & {webkitRequestFullscreen?:()=>void}
-const fullscreenDocument=document as Document & {webkitFullscreenElement?:Element;webkitExitFullscreen?:()=>void}
-function fullElement() { return document.fullscreenElement??fullscreenDocument.webkitFullscreenElement }
+const fullscreenHost=screenDocument()
+const fullscreenRoot=fullscreenHost.documentElement as HTMLElement & {webkitRequestFullscreen?:()=>void}
+const fullscreenDocument=fullscreenHost as Document & {webkitFullscreenElement?:Element;webkitExitFullscreen?:()=>void}
+function fullElement() { return fullscreenHost.fullscreenElement??fullscreenDocument.webkitFullscreenElement }
 function syncFullscreen() {
-  const active=Boolean(fullElement())||fullscreenRoot.classList.contains('expanded-game')
+  const active=Boolean(fullElement())||document.documentElement.classList.contains('expanded-game')
   fullscreen.setAttribute('aria-pressed',String(active))
   const name=t(active?'Thoát toàn màn hình':'Toàn màn hình')
   fullscreen.title=name
@@ -273,22 +304,22 @@ function syncFullscreen() {
 fullscreen.onclick=async()=>{
   try {
     if (fullElement()) {
-      if (document.exitFullscreen) await document.exitFullscreen()
+      if (fullscreenHost.exitFullscreen) await fullscreenHost.exitFullscreen()
       else fullscreenDocument.webkitExitFullscreen?.()
-    } else if (fullscreenRoot.classList.contains('expanded-game')) {
-      fullscreenRoot.classList.remove('expanded-game')
-    } else if (fullscreenRoot.requestFullscreen && document.fullscreenEnabled) {
+    } else if (document.documentElement.classList.contains('expanded-game')) {
+      document.documentElement.classList.remove('expanded-game')
+    } else if (fullscreenRoot.requestFullscreen && fullscreenHost.fullscreenEnabled) {
       await fullscreenRoot.requestFullscreen()
     } else if (fullscreenRoot.webkitRequestFullscreen) {
       fullscreenRoot.webkitRequestFullscreen()
-    } else fullscreenRoot.classList.add('expanded-game')
+    } else document.documentElement.classList.add('expanded-game')
   } catch {
-    if (!fullElement()) fullscreenRoot.classList.toggle('expanded-game')
+    if (!fullElement()) document.documentElement.classList.toggle('expanded-game')
   }
   syncFullscreen()
 }
-document.addEventListener('fullscreenchange',syncFullscreen)
-document.addEventListener('webkitfullscreenchange',syncFullscreen)
+fullscreenHost.addEventListener('fullscreenchange',syncFullscreen)
+fullscreenHost.addEventListener('webkitfullscreenchange',syncFullscreen)
 ui.el('mute').onclick=()=>{
   muted=!muted
   game.setMuted(muted)
@@ -303,7 +334,24 @@ ui.el('settings').onclick=()=>{
   controls.showModal()
   refresh()
 }
-ui.el<HTMLSelectElement>('camera').onchange=e=>game.setCamera((e.currentTarget as HTMLSelectElement).value as 'auto'|'close'|'side')
+const camera=ui.el<HTMLSelectElement>('camera')
+function setCamera(mode:CameraMode) {
+  camera.value=mode
+  game.setCamera(mode)
+  saveSetting('camera',mode)
+}
+camera.onchange=()=>setCamera(camera.value as CameraMode)
+setCamera(cameraModes.find(mode=>mode===readSetting('camera'))??'steady')
+function nextCamera() {
+  setCamera(cameraModes[(cameraModes.indexOf(camera.value as CameraMode)+1)%cameraModes.length])
+  ui.say(t(camera.selectedOptions[0].text))
+  calloutUntil=performance.now()+1100
+}
+ui.el('view').onclick=nextCamera
+window.addEventListener('keydown',e=>{
+  if (e.code!=='KeyC' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || state!=='local'&&state!=='online' || controls.open || atmosphere.open || controller.uses('KeyC')) return
+  nextCamera()
+})
 const music=ui.el<HTMLInputElement>('music')
 music.onchange=()=>game.setMusic(music.checked)
 const formationBoard=ui.el<HTMLSelectElement>('formation-board')
@@ -513,10 +561,23 @@ function frame(now:number) {
   const live=state==='online'?online.match??lastRendered:lastRendered
   // Online play cannot wait, so a replay gives way as soon as the ball is live again.
   if (state==='online' && replay.active && !live.pause && live.remainingTicks>0) replay.skip()
-  const wasReplaying=replay.active
   if (playing) replay.record(live,state==='online')
-  const highlight=replay.draw(elapsed)
+  if (autoSkip && state==='online' && replay.active && !replay.engaged) {
+    online.voteSkip()
+    replay.skip()
+  }
+  const wasReplaying=replay.active
+  let highlight=replay.draw(elapsed)
+  // Offline the goal gets its short celebration, then play restarts without the clip.
+  if (autoSkip && replay.visible && !replay.engaged) {
+    closeReplay()
+    highlight=null
+  }
   if (wasReplaying && !replay.active) closeReplay()
+  // With nothing left to watch, or nothing recorded, this player is ready to play on.
+  if (state==='online' && !replay.active) online.voteSkip()
+  const votes=state==='online'?online.skip:null,voting=Boolean(votes && votes[1]>1 && votes[0]>0)
+  ui.skipVotes(voting?votes:null,online.voted,replay.visible || votes?.[0]===votes?.[1])
   refreshReplay()
   const canReview=replay.library.length>0 && (state!=='online' || live.pause>0 || live.remainingTicks===0)
   ui.el('highlights').hidden=!canReview
@@ -553,4 +614,4 @@ function frame(now:number) {
   requestAnimationFrame(frame)
 }
 requestAnimationFrame(frame)
-if (import.meta.env.DEV) Object.assign(window,{__kicks:{game,replay,match:()=>local}})
+if (import.meta.env.DEV) Object.assign(window,{__kicks:{game,replay,online,match:()=>local}})

@@ -1,9 +1,9 @@
 .player-marker-overlay {
   position: absolute;
-  inset: max(88px, calc(env(safe-area-inset-top) + 62px))
-    max(33px, calc(env(safe-area-inset-right) + 24px))
-    max(71px, calc(env(safe-area-inset-bottom) + 52px))
-    max(33px, calc(env(safe-area-inset-left) + 24px));
+  inset: max(88px, calc(var(--safe-top) + 62px))
+    max(33px, calc(var(--safe-right) + 24px))
+    max(71px, calc(var(--safe-bottom) + 52px))
+    max(33px, calc(var(--safe-left) + 24px));
   pointer-events: none;
 }
 .edge-player:not([hidden]) {

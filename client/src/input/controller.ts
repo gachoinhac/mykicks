@@ -1,5 +1,5 @@
-import { idle, type InputState } from '../../../shared/types'
-import { readGamepad } from './gamepad'
+import { idle, type Action, type InputState } from '../../../shared/types'
+import { gamepadLabels, readGamepad } from './gamepad'
 import { Keyboard, type Control } from './keyboard'
 import { Touch } from './touch'
 
@@ -18,12 +18,22 @@ export class Controller {
     this.mode = matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys'
     this.setMode(this.mode)
     this.setEnabled(true)
+    for (const name of ['gamepadconnected','gamepaddisconnected']) window.addEventListener(name,this.labelButtons)
   }
 
   setMode(mode: InputMode) {
     this.mode = mode
     this.keys.use(mode === '2p' ? ['teal','orange'] : mode === 'keys' ? ['keys'] : [])
     this.updateTouch()
+    this.labelButtons()
+  }
+
+  uses(code:string) { return this.keys.uses(code) }
+
+  /** Shows on each button what to press on the device in use. Plain touch needs no hint. */
+  private readonly labelButtons = () => {
+    const pad = this.mode === 'gamepad' ? gamepadLabels() : undefined
+    this.touch.label(action => this.mode === 'touch' ? '' : pad ? pad[action] : this.keys.label(this.mode === '2p' ? 'teal' : 'keys',action))
   }
 
   setEnabled(enabled:boolean) {
@@ -74,5 +84,7 @@ export class Controller {
     return {x:x/length,z:z/length,buttons:input.buttons|overlay.buttons,seq}
   }
 
-  destroy() { this.keys.destroy(); this.touch.destroy() }
+  destroy() {
+    for (const name of ['gamepadconnected','gamepaddisconnected']) window.removeEventListener(name,this.labelButtons)
+    this.keys.destroy(); this.touch.destroy() }
 }

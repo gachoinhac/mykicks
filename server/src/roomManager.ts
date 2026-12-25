@@ -2,8 +2,8 @@ import {randomInt, randomUUID} from 'node:crypto'
 import {performance} from 'node:perf_hooks'
 import {WebSocket} from 'ws'
 import {formats} from '../../shared/formats'
-import {makeMatch, step, hz} from '../../shared/physics'
-import {maxPlayers, version, type ServerMessage} from '../../shared/protocol'
+import {makeMatch, skipGoalBreak, step, watchingGoal, hz} from '../../shared/physics'
+import {maxPlayers, version, type ServerMessage, type SkipVote} from '../../shared/protocol'
 import {idle, type Format, type InputState, type Match} from '../../shared/types'
 import {botInputs} from './botAI'
 
@@ -30,6 +30,8 @@ interface Room {
   match:Match
   slots:Map<number,Peer>
   nextTeam:0|1
+  /** Players who asked to skip the goal replay now showing. */
+  skips:Set<number>
 }
 
 export function send(socket:WebSocket,message:ServerMessage) {
@@ -57,7 +59,7 @@ export class RoomManager {
     do {
       code=Array.from({length:6},()=>alphabet[randomInt(alphabet.length)]).join('')
     } while (this.rooms.has(code))
-    this.rooms.set(code,{code,match:makeMatch(format,venue),slots:new Map(),nextTeam:0})
+    this.rooms.set(code,{code,match:makeMatch(format,venue),slots:new Map(),nextTeam:0,skips:new Set()})
     this.join(socket,code)
   }
 
@@ -92,6 +94,24 @@ export class RoomManager {
     peer.lastInputAt=performance.now()
     if (peer.pending.length===queueSize) peer.pending.shift()
     peer.pending.push(input)
+  }
+
+  voteSkip(socket:WebSocket) {
+    const peer=this.peers.get(socket)
+    if (peer && watchingGoal(peer.room.match)) peer.room.skips.add(peer.id)
+  }
+
+  /** Counts connected players only, so someone who dropped out cannot hold up the rest. */
+  private settleSkips(room:Room):SkipVote|undefined {
+    if (!watchingGoal(room.match)) {
+      room.skips.clear()
+      return
+    }
+    if (!room.skips.size) return
+    const present=[...room.slots.values()].filter(peer=>peer.socket)
+    const votes=present.filter(peer=>room.skips.has(peer.id)).length
+    if (votes && votes===present.length) skipGoalBreak(room.match)
+    return [votes,present.length]
   }
 
   disconnect(socket:WebSocket) {
@@ -155,8 +175,9 @@ export class RoomManager {
           if (!peer.socket && input) input.seq=peer.current.seq
         }
         step(room.match,inputs)
+        const skip=this.settleSkips(room)
         if (room.match.tick%3===0) {
-          const data=JSON.stringify({type:'state',match:room.match} satisfies ServerMessage)
+          const data=JSON.stringify({type:'state',match:room.match,skip} satisfies ServerMessage)
           for (const peer of room.slots.values()) {
             const socket=peer.socket
             if (socket?.readyState===WebSocket.OPEN && socket.bufferedAmount<maxBufferedBytes) socket.send(data)

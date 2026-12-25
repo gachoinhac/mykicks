@@ -50,6 +50,16 @@ export class Keyboard {
     this.maps[layout][control] = [code]
   }
 
+  uses(code:string) { return this.enabled.has(code) }
+
+  /** Short name of the key that triggers an action, for the caps on the buttons. */
+  label(layout: keyof typeof keyboardLayouts, action: Action) {
+    const code = this.maps[layout][action][0]
+    const names: Record<string,string> = {ShiftLeft:'⇧',ShiftRight:'⇧',Space:'␣',Enter:'↵',Tab:'⇥',Backspace:'⌫',ArrowUp:'↑',ArrowDown:'↓',ArrowLeft:'←',ArrowRight:'→',
+      ControlLeft:'Ctrl',ControlRight:'Ctrl',AltLeft:'Alt',AltRight:'Alt',Comma:',',Period:'.',Slash:'/',Semicolon:';',Quote:"'",BracketLeft:'[',BracketRight:']',Backslash:'\\',Minus:'-',Equal:'=',Backquote:'`'}
+    return names[code] ?? code.replace(/^(Key|Digit|Numpad)/,'')
+  }
+
   clear() {
     this.down.clear()
     for (const pending of Object.values(this.latched)) pending.clear()

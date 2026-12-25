@@ -1,5 +1,6 @@
 import './swUpdate.css'
 import {onLanguageChange,t} from '../ui/i18n'
+import {shell} from './shell'
 
 export function installUpdates(host:HTMLElement,isPlaying:()=>boolean) {
   if (!('serviceWorker' in navigator) || import.meta.env.DEV) return
@@ -30,7 +31,7 @@ export function installUpdates(host:HTMLElement,isPlaying:()=>boolean) {
     waiting.postMessage({type:'SKIP_WAITING'})
   })
   navigator.serviceWorker.addEventListener('controllerchange',() => {
-    if (reload) location.reload()
+    if (reload) (shell()?window.parent:window).location.reload()
   })
   const watch = (registration:ServiceWorkerRegistration) => {
     const inspect = () => {

@@ -24,7 +24,8 @@ export const replayMarkup=`
       <button id="replay-forward" aria-label="Tiến một khung hình" title="Tiến một khung hình">${icon('forward')}</button>
       <button id="replay-speed" aria-label="Tốc độ phát" title="Tốc độ phát"></button>
       <button id="replay-angle" aria-label="Góc máy" title="Góc máy"></button>
-      <button id="skip-replay" class="replay-skip">Bỏ qua</button>
+      <button id="skip-replay" class="replay-skip"><span>Bỏ qua</span><b id="skip-votes"></b></button>
+      <label class="replay-auto"><input id="auto-skip" type="checkbox"><span>Tự bỏ qua</span></label>
     </div>
   </aside>`
 

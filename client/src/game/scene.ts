@@ -246,7 +246,7 @@ export class GameScene {
     }).catch(()=>{})
   }
 
-  setCamera(mode:CameraMode) { this.camera.mode=mode }
+  setCamera(mode:CameraMode) { this.camera.setMode(mode) }
   setNight(night:boolean) { this.night=night }
   setBallStyle(style:string) {
     this.ballModel.material.color.setHex(style==='sunset-ball'?0xffa862:0xffffff)

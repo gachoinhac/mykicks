@@ -4,6 +4,13 @@ export const hz=60
 export const matchSeconds=5*60
 export const restartSeconds=6
 export const goalPauseTicks=270
+/** Celebration that stays even when everyone skips the replay. */
+export const shortGoalTicks=75
+export const watchingGoal=(m:Match)=>m.pause>0 && !m.restart && m.event?.kind==='goal'
+/** Cuts a goal break short, keeping the short celebration. Safe to call on every tick. */
+export function skipGoalBreak(m:Match) {
+  if (watchingGoal(m)) m.pause=Math.min(m.pause,Math.max(1,shortGoalTicks-(m.tick-m.event!.id)))
+}
 const dt=1/hz
 const bicycleDamping=.86
 export const clamp=(x:number,min:number,max:number)=>Math.min(max,Math.max(min,x))

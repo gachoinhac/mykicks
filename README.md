@@ -55,7 +55,7 @@ Mỗi trận có 90 giây thi đấu. Đồng hồ dừng khi ăn mừng. Hết 
 
 P1 có mũi tên và vòng vàng. P2 trên cùng máy có ký hiệu hồng. Số áo và màu đội của bạn hiện bên dưới tỉ số.
 
-Cần ảo và các nút SHOT, PASS, CHIP, DASH, THRU hiện sẵn trong trận trên trình duyệt. Có thể tắt lớp nút trong Cài đặt khi dùng bàn phím. Camera bám bóng khi chuyền. Trận offline tự chuyển điều khiển sang đồng đội nhận bóng, trừ thủ môn.
+Cần ảo và các nút SHOT, PASS, CHIP, DASH, THRU hiện sẵn trong trận trên trình duyệt. Có thể tắt lớp nút trong Cài đặt khi dùng bàn phím. Góc nhìn mặc định **Êm mắt** đứng yên và chỉ lia nhẹ khi bóng ra gần mép hình. Nút con mắt hoặc phím C đổi sang Toàn sân, Bám bóng, Cận bóng. Trên điện thoại cầm dọc, trận đấu tự xoay ngang; nút xoay trên thanh công cụ bật tắt việc này (`platform/shell.ts`). Góc mỗi nút có ký hiệu phím theo bàn phím hoặc gamepad đang dùng. Trận offline tự chuyển điều khiển sang đồng đội nhận bóng, trừ thủ môn.
 
 Trong cài đặt, chọn trời quang, mưa hoặc tuyết. Công tắc ngày đêm dùng được với cả ba chế độ thời tiết.
 
@@ -67,7 +67,7 @@ Trong cài đặt, chọn trời quang, mưa hoặc tuyết. Công tắc ngày �
 
 ## Phát lại bàn thắng
 
-Sau mỗi bàn, đoạn phát lại tự chạy. Trận offline chờ đến khi xem xong. Trận online không chờ, nên đoạn phát lại ngắn hơn và đóng khi bóng lăn trở lại. Nút xem lại trên thanh công cụ mở kho tám pha gần nhất, gồm cả các cú móc bóng không thành bàn. Kho mất khi tải lại trang.
+Sau mỗi bàn, đoạn phát lại tự chạy. Trận offline chờ đến khi xem xong. Trận online dùng đoạn ngắn hơn và đóng khi bóng lăn trở lại. Bật **Tự bỏ qua** để không hiện phát lại nữa. Trong phòng online, bỏ qua là một phiếu: khi mọi người đang kết nối đều đồng ý, máy chủ cho cả phòng đá tiếp cùng lúc. Nút xem lại trên thanh công cụ mở kho tám pha gần nhất, gồm cả các cú móc bóng không thành bàn. Kho mất khi tải lại trang.
 
 | Thao tác | Phím |
 | --- | --- |

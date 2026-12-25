@@ -1,6 +1,6 @@
 import {formats} from '../../../shared/formats'
-import {clamp,hz,movePlayer} from '../../../shared/physics'
-import {version,type ClientMessage,type ServerMessage} from '../../../shared/protocol'
+import {clamp,hz,movePlayer,watchingGoal} from '../../../shared/physics'
+import {version,type ClientMessage,type ServerMessage,type SkipVote} from '../../../shared/protocol'
 import type {Format,InputState,Match,PlayerSnapshot} from '../../../shared/types'
 
 export type NetStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'offline'
@@ -26,6 +26,9 @@ export class ClientNet {
   error = ''
   player: number | null = null
   match: Match | null = null
+  /** Votes to skip the goal replay now showing. */
+  skip: SkipVote | null = null
+  voted = false
   private socket: WebSocket | null = null
   private token = ''
   private seq = 0
@@ -66,6 +69,8 @@ export class ClientNet {
     this.error = this.code = this.token = ''
     this.player = null
     this.match = null
+    this.skip = null
+    this.voted = false
     this.predicted = null
     this.frames = []
     this.pending = []
@@ -177,7 +182,11 @@ export class ClientNet {
         break
       }
       case 'state':
-        if (this.status === 'connected' && this.match && message.match.tick > this.match.tick) this.accept(message.match)
+        if (this.status === 'connected' && this.match && message.match.tick > this.match.tick) {
+          this.accept(message.match)
+          this.skip = message.skip ?? null
+          if (!watchingGoal(message.match)) this.voted = false
+        }
     }
   }
 
@@ -206,6 +215,14 @@ export class ClientNet {
     const smooth = running && Math.hypot(dx,dz)<2.5
     this.correctionX = smooth ? dx : 0
     this.correctionZ = smooth ? dz : 0
+  }
+
+  /** Asks the room to skip the replay. Play resumes once every connected player agrees. */
+  voteSkip() {
+    const socket = this.socket
+    if (this.voted || this.status !== 'connected' || !this.match || !watchingGoal(this.match) || socket?.readyState !== WebSocket.OPEN) return
+    this.voted = true
+    socket.send(JSON.stringify({v:version,type:'skip'} satisfies ClientMessage))
   }
 
   update(input:InputState): Match | null {

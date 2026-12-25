@@ -36,7 +36,9 @@ export class Touch {
       element.innerHTML = buttonArt(action)
       const name = document.createElement('span')
       name.textContent = action.toUpperCase()
-      element.append(name)
+      const cap = document.createElement('kbd')
+      cap.hidden = true
+      element.append(name,cap)
       element.setAttribute('aria-label',action.toUpperCase())
       element.addEventListener('click',event => {
         if (event.detail===0) this.latched |= buttons[action]
@@ -119,6 +121,14 @@ export class Touch {
     this.clear()
     this.panel.dataset.side = side
     this.panel.style.setProperty('--touch-size',clamp(Number.isFinite(size) ? size : 56,42,76)+'px')
+  }
+
+  label(key:(action:Action)=>string) {
+    for (const [action,element] of this.keys) {
+      const cap = element.querySelector('kbd')!
+      cap.textContent = key(action)
+      cap.hidden = !cap.textContent
+    }
   }
 
   read(): Omit<InputState,'seq'> {
