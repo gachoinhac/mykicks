@@ -1,5 +1,5 @@
-const CACHE = 'mykicks-shell-8090d28041253748'
-const BUILD_ASSETS = ["assets/kit-badges-v1-cseUr5nE.webp","assets/sidelines-v1-CJL0_uiA.webp","assets/main-CHavZ37b.css","assets/index-DbNdWjIL.js","assets/main-Cb_8vNCt.js","assets/web-BmdlxZAe.js","assets/soundWorker-BHQXmeux.js"]
+const CACHE = 'mykicks-shell-60e1695ebd3af87f'
+const BUILD_ASSETS = ["assets/kit-badges-v1-cseUr5nE.webp","assets/sidelines-v1-CJL0_uiA.webp","assets/main-R9OxTWT4.css","assets/index-CG6sEAk2.js","assets/main-BT5L7Z-0.js","assets/web-BYXtKOHl.js","assets/soundWorker-BHQXmeux.js"]
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
