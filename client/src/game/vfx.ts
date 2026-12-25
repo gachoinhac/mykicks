@@ -4,6 +4,10 @@ import type { Match } from '../../../shared/types'
 const ramp = new T.DataTexture(new Uint8Array([92, 118, 238, 255]), 4, 1, T.RedFormat)
 ramp.minFilter = ramp.magFilter = T.NearestFilter
 ramp.needsUpdate = true
+/** Shallower shade for faces, where a hard terminator would cut through the drawing. */
+export const softRamp = new T.DataTexture(new Uint8Array([176, 190, 244, 255]), 4, 1, T.RedFormat)
+softRamp.minFilter = softRamp.magFilter = T.LinearFilter
+softRamp.needsUpdate = true
 export const ink = new T.MeshBasicMaterial({color:0x152628,side:T.BackSide})
 export function toon(color:T.ColorRepresentation) {
   return new T.MeshToonMaterial({color,gradientMap:ramp})
@@ -27,7 +31,7 @@ inkSkin.onBeforeCompile=shader=>{
     .replace('#include <common>','#include <common>\nattribute vec2 data;')
     .replace('#include <begin_vertex>',`
       float inkDistance=length((modelViewMatrix*vec4(0.0,1.0,0.0,1.0)).xyz);
-      vec3 transformed=position+normal*data.x*clamp(inkDistance*0.00145,0.0060,0.030);`)
+      vec3 transformed=position+normal*data.x*clamp(inkDistance*0.00118,0.0048,0.030);`)
 }
 export function outlined(geometry:T.BufferGeometry, material:T.Material, width=.045) {
   const mesh = new T.Mesh(geometry,material)

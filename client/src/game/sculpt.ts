@@ -135,8 +135,8 @@ export class Sculpt {
     return this
   }
 
-  box(x:number,y:number,z:number,w:number,h:number,d:number,color:T.ColorRepresentation,ry=0,rx=0,rz=0) {
-    return this.add(unitBox,{color,at:place(x,y,z,w,h,d,rx,ry,rz)})
+  box(x:number,y:number,z:number,w:number,h:number,d:number,color:T.ColorRepresentation,ry=0,rx=0,rz=0,data:[number,number]=[0,0]) {
+    return this.add(unitBox,{color,data,at:place(x,y,z,w,h,d,rx,ry,rz)})
   }
 
   ball(x:number,y:number,z:number,rx:number,ry:number,rz:number,color:T.ColorRepresentation) {
@@ -181,4 +181,39 @@ export function seeded(seed:number) {
     seed=(seed*1664525+1013904223)>>>0
     return seed/4294967296
   }
+}
+
+/**
+ * A lock of hair: a lens-shaped blade along a smooth curve. Its flat side faces away from the origin,
+ * so it lies on the head from every direction. `tip` is the width left at the end.
+ */
+export function strand(points:T.Vector3[],width:number,thick=width*.45,tip=0,rows=8,radial=6) {
+  const curve=new T.CatmullRomCurve3(points,false,'centripetal')
+  const positions:number[]=[],uvs:number[]=[]
+  const p=new T.Vector3(),tangent=new T.Vector3(),out=new T.Vector3(),side=new T.Vector3(),kept=new T.Vector3(0,0,1),q=new T.Vector3()
+  const total=rows+3
+  for (let row=0;row<total;row++) {
+    const t=T.MathUtils.clamp((row-1)/rows,0,1)
+    curve.getPoint(t,p)
+    curve.getTangent(t,tangent)
+    out.copy(p).addScaledVector(tangent,-p.dot(tangent))
+    if (out.length()<.05) out.copy(kept).addScaledVector(tangent,-kept.dot(tangent))
+    out.normalize()
+    kept.copy(out)
+    side.crossVectors(out,tangent)
+    const cap=row===0||row===total-1
+    const swell=t<.35?T.MathUtils.lerp(.68,1,t/.35):T.MathUtils.lerp(tip,1,(1-((t-.35)/.65)**1.7)**.85)
+    const r=cap?.0001:Math.max(.0015,swell)
+    for (let j=0;j<=radial;j++) {
+      const a=j/radial*Math.PI*2
+      q.copy(p).addScaledVector(side,Math.cos(a)*r*(cap?1:width)).addScaledVector(out,Math.sin(a)*r*(cap?1:thick))
+      positions.push(q.x,q.y,q.z)
+      uvs.push(j/radial,t)
+    }
+  }
+  const geometry=new T.BufferGeometry()
+  geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+  geometry.setAttribute('uv',new T.Float32BufferAttribute(uvs,2))
+  geometry.setIndex(gridIndex(total,radial))
+  return smoothSeam(geometry,total,radial)
 }

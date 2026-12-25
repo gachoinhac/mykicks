@@ -1,7 +1,9 @@
 import * as T from 'three'
 import type {Pitch} from '../../../shared/formats'
 import type {Venue} from '../../../shared/types'
+import {treeForms,treeShape} from '../assets/venues/landscape'
 import {place,Sculpt,seeded,tube,v} from './sculpt'
+import {rimToon} from './vfx'
 
 const maxPushers=6
 /** Values shared by every outdoor shader. The scene updates them once per frame. */
@@ -398,121 +400,39 @@ export function grassField(maps:TurfMaps,count:number) {
   return mesh
 }
 
-let leafSheet:T.CanvasTexture|undefined
-function leaves() {
-  if (leafSheet) return leafSheet
-  const random=seeded(12)
-  leafSheet=canvasTexture(256,256,g=>{
-    for (let i=0;i<64;i++) {
-      const a=random()*6.283,d=Math.sqrt(random())*88
-      const x=128+Math.cos(a)*d,y=128+Math.sin(a)*d,size=17+random()*13
-      const light=190+random()*65
-      g.save()
-      g.translate(x,y)
-      g.rotate(a+random()*1.6)
-      g.fillStyle=`rgb(${light},${light},${light*.94})`
-      g.beginPath()
-      g.moveTo(-size,0)
-      g.quadraticCurveTo(0,-size*.72,size,0)
-      g.quadraticCurveTo(0,size*.72,-size,0)
-      g.fill()
-      g.strokeStyle='rgba(60,70,60,.35)'
-      g.lineWidth=1.6
-      g.beginPath()
-      g.moveTo(-size*.8,0)
-      g.lineTo(size*.8,0)
-      g.stroke()
-      g.restore()
-    }
-  })
-  return leafSheet
-}
-
-/** Leaf cards share the crown's rounded normals, so the toon ramp shades the tree as one mass. */
+/** Rounded toon foliage that sways and catches snow on top. */
 function leafMaterial() {
-  const material=new T.MeshLambertMaterial({map:leaves(),alphaTest:.45,side:T.DoubleSide,vertexColors:true})
-  material.onBeforeCompile=shader=>{
+  const material=rimToon({vertexColors:true}),base=material.onBeforeCompile
+  material.onBeforeCompile=(shader,renderer)=>{
+    base.call(material,shader,renderer)
     Object.assign(shader.uniforms,{uTime:climate.uTime,uSnow:climate.uSnow})
     shader.vertexShader=shader.vertexShader
       .replace('#include <common>','#include <common>\nuniform float uTime;varying float vUp;')
       .replace('#include <begin_vertex>',`#include <begin_vertex>
         vUp=normal.y;
         float phase=instanceMatrix[3].x*0.6+instanceMatrix[3].z;
-        transformed.x+=(sin(uTime*1.3+phase+position.y)*0.05+sin(uTime*3.1+position.x*4.0+position.z*3.0)*0.025)*position.y*0.4;`)
+        transformed.x+=(sin(uTime*1.3+phase+position.y)*0.05+sin(uTime*2.6+position.x*2.0)*0.015)*position.y*0.4;`)
     shader.fragmentShader=shader.fragmentShader
       .replace('#include <common>','#include <common>\nuniform float uSnow;varying float vUp;')
-      .replace('#include <normal_fragment_begin>','vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;')
-      .replace('#include <opaque_fragment>',`
-        float tone=dot(outgoingLight,vec3(0.3,0.6,0.1));
-        // Keep a painted three-step falloff.
-        outgoingLight*=mix(1.0,0.72+0.46*smoothstep(0.10,0.17,tone)+0.22*smoothstep(0.30,0.40,tone),0.8);
-        outgoingLight=mix(outgoingLight,vec3(0.80,0.87,0.95)*(0.35+tone*1.6),uSnow*smoothstep(0.15,0.75,vUp));
-        #include <opaque_fragment>`)
+      .replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.86,0.92,1.0),uSnow*smoothstep(0.25,0.60,vUp));')
   }
+  material.customProgramCacheKey=()=>'foliage'
   return material
 }
 
-type Crown=[x:number,y:number,z:number,r:number]
-const treeShapes:Crown[][]=[
-  [[0,3.9,0,1.55],[-1.25,3.3,.2,1.15],[1.2,3.35,-.1,1.2],[.25,3.05,1.05,1.05],[-.2,3.2,-1.1,1.1],[.35,4.9,-.1,1.0]],
-  [[0,3.7,0,1.35],[-.85,4.5,.2,1.15],[.9,4.3,-.2,1.15],[0,5.5,0,1.05],[.7,3.2,.8,.9],[-.8,3.1,-.6,.95]],
-  [[-.5,3.4,0,1.45],[1.1,3.6,.2,1.3],[2.1,3.1,0,.95],[-1.8,3.0,.1,1.0],[.3,4.5,-.2,1.15],[.2,2.9,.95,.95]],
-]
-function treeGeometry(shape:Crown[],seed:number) {
-  const random=seeded(seed)
-  const wood=new Sculpt(),bark=new T.Color(0x7a4f36),shadow=new T.Color(0x4c3228)
-  const color=(p:T.Vector3,out:T.Color)=>{ out.lerpColors(bark,shadow,T.MathUtils.smoothstep(p.y,1.7,3.6)) }
-  wood.add(tube([v(0,-.1,0),v(.03,.35,0),v(-.05,1.3,.03),v(.04,2.3,0),v(0,3.3,0)],[.40,.25,.20,.165,.09],8),{color})
-  for (let i=0;i<5;i++) {
-    const a=i*1.257+.4
-    wood.add(tube([v(0,.24,0),v(Math.cos(a)*.27,.09,Math.sin(a)*.27),v(Math.cos(a)*.56,-.07,Math.sin(a)*.56)],[.15,.10,.03],5),{color:bark})
-  }
-  for (const [x,y,z] of shape.slice(1)) wood.add(tube([v(0,1.75+random()*.5,0),v(x*.45,y*.72,z*.45),v(x*.9,y,z*.9)],[.105,.07,.03],5),{color})
-  const position:number[]=[],normal:number[]=[],uv:number[]=[],colors:number[]=[],index:number[]=[]
-  const heart=new T.Vector3(...shape.reduce((sum,[x,y,z])=>[sum[0]+x/shape.length,sum[1]+y/shape.length,sum[2]+z/shape.length],[0,0,0]) as [number,number,number])
-  const q=new T.Quaternion(),corner=new T.Vector3(),p=new T.Vector3(),n=new T.Vector3(),facing=new T.Vector3()
-  for (const [cx,cy,cz,r] of shape) {
-    const cards=Math.round(17*r*r+7)
-    for (let i=0;i<cards;i++) {
-      const y=1-2*(i+.5)/cards,ring=Math.sqrt(1-y*y),a=i*2.399+random()*.4
-      n.set(Math.cos(a)*ring,y,Math.sin(a)*ring)
-      const depth=.70+random()*.28
-      p.set(cx,cy,cz).addScaledVector(n,r*depth)
-      facing.copy(n).add(v(random()-.5,random()-.3,random()-.5)).normalize()
-      q.setFromUnitVectors(new T.Vector3(0,0,1),facing)
-      const size=.50+random()*.24,start=position.length/3,roll=random()*6.283
-      const shade=(.55+.45*T.MathUtils.smoothstep(p.y,heart.y-1.5,heart.y+1.3))*(.86+random()*.24)
-      for (const [u,w] of [[-1,-1],[1,-1],[1,1],[-1,1]]) {
-        corner.set((u*Math.cos(roll)-w*Math.sin(roll))*size,(u*Math.sin(roll)+w*Math.cos(roll))*size,0).applyQuaternion(q).add(p)
-        position.push(corner.x,corner.y,corner.z)
-        const round=corner.clone().sub(heart).normalize().multiplyScalar(.6).addScaledVector(n,.6).normalize()
-        normal.push(round.x,round.y,round.z)
-        uv.push(u*.5+.5,w*.5+.5)
-        colors.push(shade,shade,shade)
-      }
-      index.push(start,start+1,start+2,start,start+2,start+3)
-    }
-  }
-  const crown=new T.BufferGeometry()
-  for (const [name,data,size] of [['position',position,3],['normal',normal,3],['uv',uv,2],['color',colors,3]] as const) {
-    crown.setAttribute(name,new T.Float32BufferAttribute(data,size))
-  }
-  crown.setIndex(index)
-  return {wood:wood.build(),crown}
-}
-
-export type TreeSpot={x:number;z:number;scale:number;warm?:boolean;kind?:number}
-const greens=[0x5a9540,0x7ba63f,0x3f7f48,0x93ae43],ambers=[0xe3a53a,0xd98436,0xc2ab40]
+/** `kind` picks a shape from treeForms; `y` lifts the tree onto a terrace. */
+export type TreeSpot={x:number;y?:number;z:number;scale:number;warm?:boolean;kind?:number}
+const greens=[0x35a85b,0x4bb556,0x2b9460],ambers=[0xf2a63b,0xe8803a,0xdc564f,0xf2a0a8]
 export function addTrees(group:T.Group,spots:TreeSpot[]) {
   const pose=new T.Object3D(),tint=new T.Color()
-  treeShapes.forEach((shape,kind)=>{
-    const own=spots.filter((spot,i)=>(spot.kind??i)%treeShapes.length===kind)
+  treeForms.forEach((form,kind)=>{
+    const own=spots.filter((spot,i)=>(spot.kind??i%3)===kind)
     if (!own.length) return
-    const {wood,crown}=treeGeometry(shape,31+kind*7)
-    const trunks=new T.InstancedMesh(wood,new T.MeshLambertMaterial({vertexColors:true}),own.length)
+    const {wood,crown}=treeShape(form)
+    const trunks=new T.InstancedMesh(wood,rimToon({vertexColors:true}),own.length)
     const foliage=new T.InstancedMesh(crown,leafMaterial(),own.length)
     own.forEach((spot,i)=>{
-      pose.position.set(spot.x,0,spot.z)
+      pose.position.set(spot.x,spot.y??0,spot.z)
       pose.rotation.y=spot.x*1.7+spot.z*.9
       pose.scale.set(spot.scale,spot.scale*(1+.12*Math.sin(spot.x*3)),spot.scale)
       pose.updateMatrix()

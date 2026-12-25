@@ -1,43 +1,15 @@
 import * as T from 'three'
-import {loft,place,Sculpt,seeded,tube,v} from './sculpt'
+import {folk,folkGeometry,type Folk,type FolkId,type Pose} from '../assets/characters/folk'
+import {Sculpt,seeded,tube,v} from './sculpt'
 import {rimToon} from './vfx'
 
 /** Shared by all spectators: the clock, how loud the crowd is, and which team they cheer. */
 export const crowdMood={uTime:{value:0},uExcite:{value:0},uSide:{value:0}}
 
-const shirts=[0xfdf8ea,0xfdf8ea,0xf3ecd8,0xfdf8ea,0x2a9c94,0xf0663a,0xf3bb53,0x6f9cc8]
-const skins=[0x80523e,0xb87754,0xe2a477,0xf3c897,0x98633e]
-const hairs=[0x2a211f,0x5b3524,0x8a5a34,0x1d1b22,0xc48a4a,0xd9d3c8]
-export interface Seat {x:number;y:number;z:number;turn?:number;seated:boolean;energy?:number}
-
-/** data.x picks the colour slot: 0 skin, 1 shirt, 2 hair, 3 own colour. data.y is the arm side. */
-function personGeometry(seated:boolean,fine:boolean) {
-  const s=new Sculpt(),r=fine?7:4,hip=seated?.10:.70
-  const ball=new T.SphereGeometry(1,fine?9:6,fine?7:4)
-  const jeans=0x2f4468,shoe=0xf0e8da
-  for (const side of [-1,1]) {
-    const x=side*.095
-    const path=seated?[v(x,hip,0),v(x*1.3,hip+.02,.36),v(x*1.35,hip-.36,.40)]:[v(x,hip,0),v(x*1.1,.38,.015),v(x*1.2,.05,0)]
-    s.add(tube(path,[.098,.078,.056],r),{color:jeans,data:[3,0]})
-    const foot=path[2]
-    s.add(ball,{color:shoe,data:[3,0],at:place(foot.x,foot.y-.01,foot.z+.055,.056,.045,.115)})
-    s.add(tube([v(side*.195,hip+.47,0),v(side*.225,hip+.33,.01),v(side*.235,hip+.24,.02)],[.066,.064,.060],r),{data:[1,side]})
-    s.add(tube([v(side*.234,hip+.25,.018),v(side*.240,hip+.10,.04),v(side*.236,hip-.03,.09)],[.044,.038,.030],r),{data:[0,side]})
-    s.add(ball,{data:[0,side],at:place(side*.236,hip-.07,.10,.045,.055,.045)})
-  }
-  s.add(loft([{y:hip-.07,rx:.165,rz:.125},{y:hip+.12,rx:.165,rz:.120},{y:hip+.34,rx:.200,rz:.130},{y:hip+.47,rx:.185,rz:.115},{y:hip+.53,rx:.075,rz:.070}],fine?10:7),{data:[1,0]})
-  s.add(tube([v(0,hip+.50,0),v(0,hip+.62,.008)],[.055,.055],r),{data:[0,0]})
-  const head=hip+.76
-  s.add(ball,{data:[0,0],at:place(0,head,.01,.150,.175,.158)})
-  s.add(ball,{data:[2,0],at:place(0,head+.045,-.030,.166,.165,.160)})
-  s.add(ball,{data:[2,0],at:place(0,head+.120,.045,.140,.070,.115)})
-  for (const side of [-1,1]) {
-    s.add(ball,{color:0x1c1a20,data:[3,0],at:place(side*.056,head+.012,.158,.017,.026,.010)})
-    if (fine) s.add(ball,{data:[0,0],at:place(side*.150,head-.01,.0,.022,.036,.026)})
-  }
-  s.add(ball,{color:0x6b2430,data:[3,0],at:place(0,head-.075,.143,.036,.022,.012)})
-  return s.build()
-}
+/** `y` is the seat height minus .10, or the ground. People below .05 sit cross-legged. `who` fixes the kind. */
+export interface Seat {x:number;y:number;z:number;turn?:number;seated:boolean;energy?:number;who?:FolkId}
+/** Who turns up, most common first. The two sellers only stand behind their carts. */
+const visitors:FolkId[]=['dad','boy','mum','girl','grandpa','cyclist','grandma','boy','dad','mum','girl']
 
 const headGlsl=`
   attribute vec2 data;
@@ -55,8 +27,8 @@ const headGlsl=`
     return mix(0.10+0.05*sin(uTime*1.3+iMood.x*9.0),2.55+0.35*beat,lift);
   }`
 
-function crowdMaterial(shoulder:number) {
-  const material=rimToon({vertexColors:true})
+function crowdMaterial(person:Folk,shoulder:number,pose:Pose) {
+  const material=rimToon({vertexColors:true}),kid=person.id==='boy'||person.id==='girl'
   const base=material.onBeforeCompile
   material.onBeforeCompile=(shader,renderer)=>{
     base.call(material,shader,renderer)
@@ -64,47 +36,57 @@ function crowdMaterial(shoulder:number) {
     shader.vertexShader=shader.vertexShader
       .replace('#include <common>',`#include <common>\n${headGlsl}`)
       .replace('#include <beginnormal_vertex>',`
-        float lift=crowdLift();
-        float swing=crowdAngle(lift)*data.y;
+        float lift=crowdLift(),part=abs(data.y),side=sign(data.y);
+        // 1 is a free arm that flies up, 3 an arm with something in it, 4 a wagging tail.
+        float swing=part==1.0?crowdAngle(lift)*side*${kid?'0.68':'1.0'}
+          :part==3.0?(0.05*sin(uTime*2.1+iMood.x*9.0)+lift*(0.22+0.20*sin(uTime*8.0+iMood.x*6.283)))*side:0.0;
+        if (part==1.0) swing-=0.10*side;
         mat2 armTurn=mat2(cos(swing),sin(swing),-sin(swing),cos(swing));
         vec3 objectNormal=normal;
-        if (data.y!=0.0) objectNormal.xy=armTurn*objectNormal.xy;`)
+        if (part==1.0||part==3.0) objectNormal.xy=armTurn*objectNormal.xy;`)
       .replace('#include <begin_vertex>',`
         vec3 transformed=position;
-        if (data.y!=0.0) {
-          vec2 pivot=vec2(data.y*0.185,${shoulder.toFixed(3)});
+        if (part==1.0||part==3.0) {
+          vec2 pivot=vec2(side*${person.across.toFixed(3)},${shoulder.toFixed(3)});
           transformed.xy=pivot+armTurn*(transformed.xy-pivot);
-        }
+        } else if (part==4.0) transformed.x+=sin(uTime*(9.0+lift*9.0))*0.5*(position.y-0.09);
         float hop=max(0.0,sin(uTime*(6.5+iMood.y*2.0)+iMood.x*6.283));
-        transformed.y+=hop*lift*(0.05+0.24*smoothstep(0.3,1.0,uExcite));
-        transformed.x+=sin(uTime*1.7+iMood.x*6.283)*0.035*position.y;`)
+        transformed.y+=hop*lift*(0.05+${pose==='stand'?'0.24':'0.07'}*smoothstep(0.3,1.0,uExcite));
+        transformed.x+=sin(uTime*1.7+iMood.x*6.283)*0.030*position.y;`)
       .replace('#include <color_vertex>',`#include <color_vertex>
         vColor.rgb*=data.x<0.5?iSkin:data.x<1.5?iShirt:data.x<2.5?iHair:vec3(1.0);`)
   }
-  material.customProgramCacheKey=()=>'crowd-'+shoulder
+  material.customProgramCacheKey=()=>`crowd-${person.id}-${pose}`
   return material
 }
 
-/** Draws any number of animated fans in two draw calls: one for seated and one for standing. */
+/** Draws any number of animated onlookers, one draw call for each kind and pose. */
 export function addSpectators(group:T.Group,seats:Seat[],fine:boolean,shadow=fine) {
-  const random=seeded(57)
-  for (const seated of [true,false]) {
-    const own=seats.filter(seat=>seat.seated===seated)
+  const random=seeded(57),cast:{seat:Seat;id:FolkId}[]=[]
+  seats.forEach((seat,i)=>{
+    let pick=i*7+Math.floor(random()*3)
+    // Neighbours should not be twins.
+    while (!seat.who && cast.slice(-2).some(({id})=>id===visitors[pick%visitors.length])) pick++
+    cast.push({seat,id:seat.who??visitors[pick%visitors.length]})
+  })
+  for (const person of folk) for (const pose of ['sit','ground','stand'] as Pose[]) {
+    const own=cast.filter(({seat,id})=>id===person.id && pose===(!seat.seated||id==='puppy'?'stand':seat.y<.05?'ground':'sit'))
     if (!own.length) continue
-    const geometry=personGeometry(seated,fine)
+    const geometry=folkGeometry(person,pose,fine)
     const shirt=new Float32Array(own.length*3),skin=shirt.slice(),hair=shirt.slice(),mood=new Float32Array(own.length*4)
-    const mesh=new T.InstancedMesh(geometry,crowdMaterial((seated?.10:.70)+.45),own.length)
-    const pose=new T.Object3D(),tint=new T.Color()
-    own.forEach((seat,i)=>{
-      pose.position.set(seat.x,seat.y,seat.z)
-      pose.rotation.y=(seat.turn??0)+(random()-.5)*.35
-      pose.scale.setScalar(1.04+random()*.20)
-      pose.updateMatrix()
-      mesh.setMatrixAt(i,pose.matrix)
+    const shoulder=person.shoulder-(pose==='stand'?0:person.hip-(pose==='sit'?.10:.09))
+    const mesh=new T.InstancedMesh(geometry,crowdMaterial(person,shoulder,pose),own.length)
+    const model=new T.Object3D(),tint=new T.Color()
+    own.forEach(({seat},i)=>{
+      model.position.set(seat.x,pose==='sit'?seat.y:Math.max(0,seat.y),seat.z)
+      model.rotation.y=(seat.turn??0)+(random()-.5)*.35
+      model.scale.setScalar(.98+random()*.10)
+      model.updateMatrix()
+      mesh.setMatrixAt(i,model.matrix)
       const pick=(list:number[])=>tint.set(list[Math.floor(random()*list.length)])
-      pick(shirts).toArray(shirt,i*3)
-      pick(skins).toArray(skin,i*3)
-      pick(hairs).toArray(hair,i*3)
+      pick(person.shirts).toArray(shirt,i*3)
+      pick(person.skins).toArray(skin,i*3)
+      pick(person.hairs).toArray(hair,i*3)
       mood.set([random(),random(),seat.energy??random(),seat.x],i*4)
     })
     for (const [name,array,size] of [['iShirt',shirt,3],['iSkin',skin,3],['iHair',hair,3],['iMood',mood,4]] as const) {
@@ -120,24 +102,18 @@ export function addSpectators(group:T.Group,seats:Seat[],fine:boolean,shadow=fin
 /** Waving team flags on poles. */
 export function addFlags(group:T.Group,spots:{x:number;y:number;z:number;color:number;size?:number}[]) {
   const pole=new Sculpt()
-  pole.add(tube([v(0,-1.2,0),v(0,1.15,0)],.022,6),{color:0xe9dcc0})
+  pole.add(tube([v(0,-1.2,0),v(0,1.15,0)],.022,6),{color:0xb87a45})
   const poles=new T.InstancedMesh(pole.build(),rimToon({vertexColors:true}),spots.length)
   const cloth=new T.PlaneGeometry(1.25,.78,10,3).translate(.64,.74,0)
   const material=new T.MeshLambertMaterial({side:T.DoubleSide})
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,crowdMood)
     shader.vertexShader=shader.vertexShader
-      .replace('#include <common>','#include <common>\nuniform float uTime,uExcite;varying vec2 vFlag;')
+      .replace('#include <common>','#include <common>\nuniform float uTime,uExcite;')
       .replace('#include <begin_vertex>',`#include <begin_vertex>
-        vFlag=uv;
         float phase=instanceMatrix[3].x;
         transformed.z+=sin(position.x*5.0-uTime*(5.0+uExcite*3.0)+phase)*0.13*position.x;
         transformed.y+=sin(position.x*3.0-uTime*4.0+phase)*0.05*position.x;`)
-    shader.fragmentShader=shader.fragmentShader
-      .replace('#include <common>','#include <common>\nvarying vec2 vFlag;')
-      .replace('#include <color_fragment>',`#include <color_fragment>
-        float stripe=step(0.36,vFlag.y)*step(vFlag.y,0.64);
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.0,0.93,0.78),stripe);`)
   }
   const flags=new T.InstancedMesh(cloth,material,spots.length)
   const pose=new T.Object3D(),tint=new T.Color()

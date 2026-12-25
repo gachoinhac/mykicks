@@ -35,7 +35,10 @@ Bối cảnh là buổi chiều tan học: nắng vàng thấp, cỏ xanh đậm
 - `game/sculpt.ts` có `loft`, `tube` và `Sculpt` để gộp nhiều khối thành một mesh có màu theo đỉnh.
 - `assets/characters/character.ts` dựng cầu thủ và trọng tài trên bộ xương 14 khớp, mười kiểu tóc. Mặt vẽ kiểu truyện tranh trong `faces.ts`, áo trong `jersey.ts`. `game/rig.ts` điều khiển chuyển động. Gọi `rig.dispose()` khi bỏ một nhân vật.
 - `game/nature.ts` vẽ mặt sân, cỏ, cây, hoa và bầu trời. Cỏ lấy màu từ chính tấm vẽ sân nên vạch vôi chạy liền trên ngọn cỏ.
-- `game/scenery.ts` bố trí trường học, ghế gỗ, xe đẩy quà vặt, nhà cửa và đạo cụ cho từng sân. `game/crowd.ts` vẽ khán giả bằng instancing.
+- `assets/characters/folk.ts` dựng mười kiểu khán giả, với các dáng đứng, ngồi ghế, ngồi đất, đạp xe và lái xe máy. `game/crowd.ts` vẽ khán giả bằng instancing.
+- `assets/venues/props.ts` có mười phụ kiện (xe đẩy, ghế, thùng đá, giỏ dã ngoại...). `vehicles.ts` có xe van, xe địa hình, bán tải, xe máy và xe đạp có người lái. `landscape.ts` có cây, đá, đài phun nước, cổng, nhà phố, đường và vách đá.
+- `game/scenery.ts` bố trí ba sân Công viên, Sân phố và Bờ sông từ các mô hình trên.
+- `game/ghosts.ts` vẽ bóng mờ theo màu đội phía sau cầu thủ khi dash.
 - `game/life.ts` lo xe cộ, xe đạp, người đi bộ, chim và lá rơi. Người đi bộ dừng lại xem khi trận đấu hấp dẫn. Xe nhường người qua vạch ở Sân phố. Chỉnh số lượng và làn đường trong `layoutFor`.
 - `game/matchAssets.ts` có bóng, khung thành, lưới và sơ đồ đội hình 3D. Chọn cách hiện sơ đồ trong **Điều khiển**.
 - `ui/icons.ts` là bộ biểu tượng SVG dùng chung cho thanh công cụ, dải phím và phát lại. Hình trên nút cảm ứng và cần di chuyển nằm trong `input/touchArt.ts`.

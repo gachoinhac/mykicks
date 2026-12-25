@@ -6,7 +6,7 @@ import {faceTexture} from '../assets/characters/faces'
 import {classmate,type Stance} from '../assets/characters/roster'
 import {bone,buildCharacter,joints,sole} from '../assets/characters/character'
 import {jerseyTexture,paintJersey,type JerseyDesign} from '../assets/characters/jersey'
-import {inkSkin,rimToon} from './vfx'
+import {inkSkin,rimToon,softRamp} from './vfx'
 
 export const contactFrame=contactTick
 type BicyclePose = {
@@ -76,13 +76,16 @@ function kitColors(team:0|1) {
 
 const skinMaterial=()=>rimToon({vertexColors:true})
 const targetDirection=new T.Vector3()
+const reachTo=new T.Vector3(),bendTo=new T.Vector3(),axisX=new T.Vector3(),axisY=new T.Vector3(),axisZ=new T.Vector3(),basis=new T.Matrix4()
 
 export class PlayerRig {
   readonly root=new T.Group()
   private body=new T.Group()
   private bones:T.Bone[]=[]
   private skeleton:T.Skeleton
-  private mesh:T.SkinnedMesh
+  readonly mesh:T.SkinnedMesh
+  /** True when an imported model replaces the built-in figure. */
+  get modelled() { return Boolean(this.model) }
   private design:JerseyDesign
   private jersey:T.CanvasTexture
   private boots=rimToon({})
@@ -117,18 +120,17 @@ export class PlayerRig {
     this.design=referee
       ?{base:officialKit.jersey,trim:officialKit.ink,dark:officialKit.ink,pattern:'referee'}
       :player.keeper
-        ?{base:keeperJersey,trim:0xfff0c2,dark:kit.shorts,number,pattern:'keeper',badge:2}
-        :{base:kit.jersey,trim:kit.trim,dark:kit.shorts,number,pattern:friend.tee,badge:player.team}
+        ?{base:keeperJersey,trim:friend.accent??0x2f3038,dark:0x2f3038,number,pattern:'keeper',badge:player.team}
+        :{base:kit.jersey,trim:kit.trim,dark:kit.shorts,number,front:friend.extras.includes('number'),pattern:friend.tee,badge:player.team}
     this.jersey=jerseyTexture(this.design)
     const look=referee
-      ?{skin:0xdba070,hair:0x3a2b33,iris:0x4a2f2a,mood:'calm' as const,style:'crop' as const,shorts:officialKit.ink,trim:0xf5eddb,seed:player.id,height:1.12,build:1.12,extras:[],keeper:false,referee}
+      ?{skin:0xdba070,hair:0x3a2b33,iris:0x4a2f2a,mood:'smile' as const,brow:'soft' as const,style:'fade' as const,shorts:officialKit.ink,trim:0xf5eddb,sock:{color:officialKit.ink,band:0xf5eddb,rise:.29},seed:player.id,height:1.10,build:1.12,jaw:1.04,extras:[],keeper:false,referee}
       :{...friend,seed:player.id,keeper:this.keeper,referee}
     const geometry=buildCharacter(look)
-    const {skin,hair,iris,mood}=look
-    const face=rimToon({map:faceTexture({skin,hair,iris,mood,lashes:!referee&&Boolean(friend.lashes),freckles:!referee&&friend.extras.includes('freckles'),plaster:!referee&&friend.extras.includes('plaster')})})
+    const {skin,hair,iris,mood,brow}=look
+    const face=rimToon({map:faceTexture({skin,hair,iris,mood,brow,lashes:!referee&&Boolean(friend.lashes),freckles:!referee&&friend.extras.includes('freckles'),plaster:!referee&&friend.extras.includes('plaster')}),gradientMap:softRamp})
     this.stance=friend.stance
-    this.hairSwing=friend.style==='ponytail'?1:.42
-    this.root.scale.setScalar(look.height)
+    this.hairSwing=friend.style==='waves'?.8:.42
     this.buildSkeleton()
     this.skeleton=new T.Skeleton(this.bones)
     const cloth=rimToon({map:this.jersey})
@@ -146,6 +148,8 @@ export class PlayerRig {
     this.skeleton.calculateInverses()
     this.mesh.bind(this.skeleton,new T.Matrix4())
     outline.bind(this.skeleton,new T.Matrix4())
+    // Height comes after binding, otherwise the bind pose would cancel it out.
+    this.root.scale.setScalar(look.height)
     this.outline=outline
     liveRigs.add(this)
     this.applyCosmetic()
@@ -196,6 +200,24 @@ export class PlayerRig {
     this.model=model
     this.body.add(model)
     this.mesh.visible=this.outline.visible=false
+  }
+
+  /** Puts a hand at a point in chest space. `pole` is where the elbow points, `roll` turns the palm. */
+  private hold(side:-1|1,x:number,y:number,z:number,pole:readonly [number,number,number],roll=0) {
+    const upper=-joints.elbow,lower=-joints.wrist
+    const arm=this.bones[side<0?bone.armL:bone.armR],elbow=this.bones[side<0?bone.foreL:bone.foreR]
+    reachTo.set(x-side*joints.armX,y-joints.armY,z)
+    const length=T.MathUtils.clamp(reachTo.length(),.06,(upper+lower)*.995)
+    reachTo.normalize()
+    bendTo.set(...pole).addScaledVector(reachTo,-reachTo.dot(bendTo)).normalize()
+    const cosine=(upper*upper+length*length-lower*lower)/(2*upper*length),sine=Math.sqrt(Math.max(0,1-cosine*cosine))
+    // Upper arm runs along local -Y, and the forearm folds toward local +Z.
+    axisY.copy(reachTo).multiplyScalar(-cosine).addScaledVector(bendTo,-sine)
+    axisZ.copy(reachTo).multiplyScalar(sine).addScaledVector(bendTo,-cosine)
+    axisX.crossVectors(axisY,axisZ)
+    arm.setRotationFromMatrix(basis.makeBasis(axisX,axisY,axisZ))
+    const inner=(upper*upper+lower*lower-length*length)/(2*upper*lower)
+    elbow.rotation.set(-(Math.PI-Math.acos(T.MathUtils.clamp(inner,-1,1))),roll,0)
   }
 
   /** Lowest point of a boot in body space, before the pelvis lift. */
@@ -358,43 +380,22 @@ export class PlayerRig {
         pitch=-.06
       }
     } else if (lineup) {
-      // Everyone puts the weight on one leg and holds their own pose.
-      const sway=breathing*.03
+      // Everyone puts the weight on one leg. Arms are placed below, by where the hands go.
       const lean=this.mood%2?1:-1
-      bank=.075*lean
-      leftHip=lean>0?-.02:-.16;rightHip=lean>0?-.16:-.02
-      leftKnee=lean>0?.04:.34;rightKnee=lean>0?.34:.04
-      stance=.085
-      if (this.stance==='hips') {
-        leftShoulder=rightShoulder=.24
-        armSpread=.74
-        leftForearm=rightForearm=-.42
-        elbowTurn=1.35
-      } else if (this.stance==='wave') {
-        rightShoulder=-2.20
-        rightForearm=-.70+Math.sin(this.idlePhase*3)*.28
-        leftShoulder=.16
-        leftForearm=-.30
-        armSpread=.34
-      } else if (this.stance==='crossed') {
-        leftShoulder=-.62+sway;rightShoulder=-.50+sway
-        leftForearm=-1.45;rightForearm=-1.45
-        armSpread=.06
-        elbowTurn=1.18
-      } else if (this.stance==='fist') {
-        rightShoulder=-1.05
-        rightForearm=-1.75+sway*2
-        leftShoulder=.24
-        leftForearm=-.72
-        armSpread=.26
-      } else {
-        // One hand in the pocket, the other hanging loose.
-        leftShoulder=.10;leftForearm=-.62
-        rightShoulder=-.06+sway;rightForearm=-.22
-        armSpread=.30
-        elbowTurn=.55
-      }
+      bank=.035*lean
+      leftHip=lean>0?-.02:-.10;rightHip=lean>0?-.10:-.02
+      leftKnee=lean>0?.03:.20;rightKnee=lean>0?.20:.03
+      stance=.10
       pitch=-.02
+      if (this.stance==='ready') {
+        stance=.24;pitch=.10;bank=0
+        leftHip=-.38;rightHip=-.30;leftKnee=.56;rightKnee=.46
+      } else if (this.stance==='ball') {
+        // One foot resting on the ball.
+        bank=0
+        leftHip=0;leftKnee=.03
+        rightHip=-1.02;rightKnee=1.22
+      }
     } else if (this.keeper) {
       const threat=ball && ball.owner===null && Math.hypot(ball.vx,ball.vz)>6 && Math.hypot(ball.x-p.x,ball.z-p.z)<7
       this.reach=T.MathUtils.damp(this.reach,threat?1:0,threat?16:5,dt)
@@ -419,6 +420,33 @@ export class PlayerRig {
     rightArm.rotation.set(rightShoulder,0,armSpread)
     leftElbow.rotation.set(leftForearm,0,elbowTurn)
     rightElbow.rotation.set(rightForearm,0,-elbowTurn)
+    if (lineup) {
+      left.rotation.y=-.30
+      right.rotation.y=.30
+      const b=breathing*.006
+      const both=(x:number,y:number,z:number,pole:readonly [number,number,number],roll=0)=>{ this.hold(-1,-x,y,z,[-pole[0],pole[1],pole[2]],-roll);this.hold(1,x,y,z,pole,roll) }
+      if (this.stance==='crossed') {
+        this.hold(-1,.060,.120+b,.205,[-1,-.75,.05],.5)
+        this.hold(1,-.060,.150+b,.250,[1,-.75,.05],-.5)
+      } else if (this.stance==='hips') both(.250,-.055+b,.050,[1,.1,-.35],.6)
+      else if (this.stance==='ball') {
+        this.hold(-1,-.315,.215+b,.215,[-1,-1,.1])
+        this.hold(1,.250,-.045+b,.060,[1,.1,-.35],.6)
+      } else if (this.stance==='cuff') {
+        this.hold(-1,-.010,.100+b,.235,[-1,-.9,0],.3)
+        this.hold(1,.170,.230+b,.245,[1,-1,0],-.3)
+      } else if (this.stance==='wave') {
+        this.hold(1,.500+Math.sin(this.idlePhase*2)*.035,.600,.100,[1,-.3,-.1],0)
+        this.hold(-1,-.440,-.040+b,.110,[-1,.1,-.3],0)
+      } else if (this.stance==='thumb') {
+        this.hold(1,.330,.215+b,.200,[1,-1,.1])
+        this.hold(-1,-.270,-.155+b,.050,[-.5,0,-1])
+      } else if (this.stance==='ready') both(.430,-.020+b,.150,[1,.2,-.4],0)
+      else {
+        this.hold(1,.345,.270+b,.170,[1,-.8,0],-.5)
+        this.hold(-1,-.290,-.135+b,.060,[-1,0,-.6])
+      }
+    }
     hips.rotation.set(pitch,yaw,bank)
     // Shoulders counter the hips, and the ribs breathe while standing.
     chest.rotation.set(gait*.06+breathing*idle*.022,-yaw*2.3,-bank*.55)

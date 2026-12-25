@@ -12,6 +12,7 @@ import {buildScenery,type Scenery} from './scenery'
 import {GameAudio} from './audio'
 import type {ReplayCameraShot} from './goalReplay'
 import {BallCamera,type CameraMode} from './camera'
+import {DashGhosts} from './ghosts'
 import {PlayerRig} from './rig'
 import {Effects,ink,inkSkin} from './vfx'
 import './pitch.css'
@@ -181,6 +182,7 @@ export class GameScene {
   private observer:ResizeObserver
   private audio=new GameAudio()
   private fx=new Effects()
+  private ghosts=new DashGhosts(lowPower?12:30)
   private ball=new T.Group()
   private ballModel=football()
   private ballSkin=this.ballModel.group
@@ -225,7 +227,7 @@ export class GameScene {
     this.ball.scale.setScalar(.60)
     this.shadow=new T.Mesh(new T.CircleGeometry(.47,18),new T.MeshBasicMaterial({color:0x18362d,transparent:true,opacity:.48,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}))
     this.shadow.rotation.x=-Math.PI/2
-    this.world.add(this.sky,this.pitch,this.players,this.board.group,this.ball,this.shadow,this.primary.group,this.secondary.group,this.receiving.group,this.ambient,this.sun,this.sun.target,this.fill,this.fx.group)
+    this.world.add(this.sky,this.pitch,this.players,this.board.group,this.ball,this.shadow,this.primary.group,this.secondary.group,this.receiving.group,this.ambient,this.sun,this.sun.target,this.fill,this.fx.group,this.ghosts.group)
     for (const light of this.floodlights) this.world.add(light,light.target)
     const resize=()=>{
       const width=container.clientWidth,height=container.clientHeight
@@ -335,11 +337,14 @@ export class GameScene {
       const slot=lineupSlot(p.id,count)
       Object.assign(p,{x:slot.x,z:2+slot.z,facing:Math.PI/2,vx:0,vz:0,move:'run',animation:0})
     }
-    Object.assign(stage.ball,{x:.42,y:.33,z:2.75,owner:0,vx:0,vy:0,vz:0})
+    // Tí keeps the ball under one foot.
+    const keep=lineupSlot(2,count)
+    Object.assign(stage.ball,{x:keep.x+.10,y:.33,z:2+keep.z+.44,owner:0,vx:0,vy:0,vz:0})
     return stage
   }
 
   private rebuild(match:Match) {
+    this.ghosts.dispose()
     for (const rig of [...this.rigs,...(this.referee?[this.referee]:[])]) rig.dispose()
     disposeTree(this.players)
     this.players.clear()
@@ -366,6 +371,7 @@ export class GameScene {
     this.lastEvent=0
     this.camera.reset()
     this.fx.clear()
+    this.ghosts.clear()
     this.board.show()
     this.previousPause=0
     this.excitement=0
@@ -383,6 +389,7 @@ export class GameScene {
     if (replay!==this.replaying) {
       this.camera.reset()
       this.fx.clear()
+      this.ghosts.clear()
       this.replaying=replay
     }
     if (!replay) {
@@ -416,6 +423,7 @@ export class GameScene {
     const shown=this.flight.apply(match,displayBall,dt,replayShot?.after)
     for (const goal of this.goals) goal.update(shown,motion)
     this.fx.update(displayBall,dt)
+    this.ghosts.update(motion)
     if (!this.fx.hitstop || contactActor!==undefined || match.tick<2) {
       this.ball.position.set(shown.x,T.MathUtils.lerp(.20,shown.y,T.MathUtils.smoothstep(shown.y,.33,.75)),shown.z)
       this.ball.rotation.x+=ball.vz*motion*2.6
@@ -423,6 +431,7 @@ export class GameScene {
       this.shadow.scale.setScalar(.55+Math.min(1.6,shown.y*.24))
       this.shadow.position.set(shown.x,.034,shown.z)
       for (const p of match.players) this.rigs[p.id].update(p,motion,p.id===contactActor,displayBall,showcase&&p.team===0)
+      if (!showcase && motion>0) for (const p of match.players) this.ghosts.follow(this.rigs[p.id],Math.hypot(p.vx,p.vz),p.team===0?0x2fc4b4:0xff8a4a)
       updateMarker(this.primary,showcase||replay?undefined:match.players[playerId])
       updateMarker(this.secondary,showcase || replay || this.secondPlayer===null?undefined:match.players[this.secondPlayer])
       const target=event?.receiver===undefined?undefined:match.players[event.receiver]
@@ -510,6 +519,7 @@ export class GameScene {
     this.observer.disconnect()
     for (const rig of [...this.rigs,...(this.referee?[this.referee]:[])]) rig.dispose()
     this.board.dispose()
+    this.ghosts.dispose()
     disposeTree(this.world)
     this.fx.dispose()
     this.weather.dispose()

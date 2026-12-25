@@ -104,10 +104,12 @@ export class BallCamera {
     const wide=this.mode==='wide',portrait=this.lens.aspect<.85
     const tangent=Math.tan(T.MathUtils.degToRad(this.lens.fov/2)),half=tangent*this.lens.aspect
     const distance=wide?Math.min((pitch.length/2+1.5)/half+pitch.width*.36,portrait?36:64):pitch.zoom*(portrait?1.85:1.42)
-    const rise=wide?.68:.56,back=Math.sqrt(1-rise*rise)
+    // Low enough to keep the park, street or bay behind the far touchline in the picture.
+    const rise=wide?.60:.44,back=Math.sqrt(1-rise*rise)
     // Ground reach from the aim point: short toward the lens, long away from it.
     const tilt=Math.asin(rise),lens=T.MathUtils.degToRad(this.lens.fov/2)
-    const near=distance*(back-rise/Math.tan(tilt+lens)),far=distance*(rise/Math.tan(Math.max(.05,tilt-lens))-back)
+    // The far reach is capped: a flat view runs on past the pitch into the scenery.
+    const near=distance*(back-rise/Math.tan(tilt+lens)),far=distance*Math.min(1.07,rise/Math.tan(Math.max(.05,tilt-lens))-back)
     const width=(z:number)=>half*(distance-(z-this.centre.y)*back)
     const jumped=!this.initialized || Math.hypot(ball.x-this.lastBall.x,ball.z-this.lastBall.y)>3
     this.lastBall.set(ball.x,ball.z)

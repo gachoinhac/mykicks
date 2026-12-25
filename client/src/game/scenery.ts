@@ -2,7 +2,10 @@ import * as T from 'three'
 import type {Pitch} from '../../../shared/formats'
 import type {Venue} from '../../../shared/types'
 import {drawClubPrint,paintMural} from '../assets/venues/murals'
-import {addStreetModel} from '../assets/venues/streetModels'
+import {bush,cliff,fountain,gate,lantern,path,pavement,planter,road,rocks,signal,streetLight,townHouse,wall} from '../assets/venues/landscape'
+import {addProp,bicycle} from '../assets/venues/props'
+import {vehicle,type VehicleId} from '../assets/venues/vehicles'
+import type {FolkId} from '../assets/characters/folk'
 import {addFlags,addSpectators,type Seat} from './crowd'
 import {addEquipment,addSidelineKit} from './equipment'
 import {addFlowers,addTrees,climate,type TreeSpot} from './nature'
@@ -12,43 +15,7 @@ import {rimToon} from './vfx'
 
 /** Everything behind the far touchline and the goals. The camera never looks toward +Z, so that side stays open. */
 export interface Scenery {nearSide:T.Group;life:StreetLife;setDusk:(dusk:number)=>void}
-const teal=0x1f9d8c,orange=0xf0744a,cream=0xfff0cf,gold=0xf2b63d,navy=0x23405a,iron=0x2c3b40,wood=0xb0713f
-
-function stripes(s:Sculpt,x:number,y:number,z:number,w:number,d:number,drop:number,a:number,b:number) {
-  const count=Math.max(4,Math.round(w/.42)),step=w/count
-  for (let i=0;i<count;i++) {
-    const px=x-w/2+step*(i+.5),color=i%2?b:a
-    s.box(px,y-drop/2,z+d/2,step,.05,Math.hypot(d,drop),color,0,Math.atan2(drop,d))
-    s.box(px,y-drop-.09,z+d,step,.20,.035,color)
-  }
-}
-
-export function bicycle(s:Sculpt,x:number,z:number,turn:number,color:number,lean=.10) {
-  const at=place(x,.33,z,1,1,1,0,turn,lean)
-  const rod=(a:T.Vector3,b:T.Vector3,r:number,c:number)=>s.add(tube([a,b],r,6),{color:c,at})
-  const wheel=new T.TorusGeometry(.32,.026,6,26)
-  const back=v(-.52,0,0),front=v(.55,0,0),pedal=v(-.05,-.02,0),seat=v(-.20,.48,0),head=v(.40,.46,0)
-  for (const hub of [back,front]) {
-    s.add(wheel,{color:0x23262b,at:at.clone().multiply(place(hub.x,0,0))})
-    s.add(new T.TorusGeometry(.293,.010,5,24),{color:0xd8d5c8,at:at.clone().multiply(place(hub.x,0,0))})
-    for (let i=0;i<5;i++) {
-      const a=i*Math.PI/5
-      rod(v(hub.x-Math.cos(a)*.29,-Math.sin(a)*.29,0),v(hub.x+Math.cos(a)*.29,Math.sin(a)*.29,0),.004,0xd8d5c8)
-    }
-  }
-  for (const [a,b] of [[back,pedal],[back,seat],[pedal,seat],[pedal,head],[v(-.17,.40,0),head]]) rod(a,b,.021,color)
-  rod(front,v(.36,.60,0),.020,0xd8d5c8)
-  s.add(tube([v(.30,.66,-.24),v(.36,.62,-.08),v(.36,.62,.08),v(.30,.66,.24)],.015,6),{color:0xd8d5c8,at})
-  s.add(new T.SphereGeometry(1,10,8),{color:0x4b2e22,at:at.clone().multiply(place(-.22,.52,0,.135,.035,.070))})
-  s.add(new T.TorusGeometry(.075,.012,5,14),{color:0x5a5f63,at:at.clone().multiply(place(-.05,-.02,.03))})
-}
-
-function lampPost(s:Sculpt,glow:Sculpt,x:number,z:number) {
-  s.add(loft([{y:0,rx:.17,rz:.17},{y:.16,rx:.16,rz:.16},{y:.24,rx:.085,rz:.085},{y:.95,rx:.070,rz:.070},{y:1.0,rx:.095,rz:.095},{y:1.06,rx:.055,rz:.055},{y:3.3,rx:.042,rz:.042}],10),{color:iron,at:place(x,0,z)})
-  s.add(loft([{y:3.28,rx:.10,rz:.10},{y:3.34,rx:.14,rz:.14}],6),{color:iron,at:place(x,0,z)})
-  glow.add(loft([{y:3.34,rx:.12,rz:.12},{y:3.72,rx:.19,rz:.19}],6),{color:0xffdf98,at:place(x,0,z)})
-  s.add(loft([{y:3.72,rx:.24,rz:.24},{y:3.80,rx:.17,rz:.17},{y:3.93,rx:.045,rz:.045},{y:4.02,rx:.03,rz:.03}],6),{color:iron,at:place(x,0,z)})
-}
+const cream=0xfff0cf,navy=0x23405a,iron=0x2c3b40
 
 function floodlight(s:Sculpt,glow:Sculpt,x:number,z:number) {
   s.add(tube([v(x,0,z),v(x,6.4,z)],[.12,.065],8),{color:iron})
@@ -57,15 +24,6 @@ function floodlight(s:Sculpt,glow:Sculpt,x:number,z:number) {
   for (const dx of [-.52,0,.52]) {
     s.box(x+dx,6.62,z+.05,.42,.32,.18,iron,0,.45)
     glow.box(x+dx,6.58,z+.15,.34,.24,.02,0xffe2a8,0,.45)
-  }
-}
-
-function bench(s:Sculpt,x:number,z:number) {
-  for (const dz of [-.16,0,.16]) s.box(x,.46,z+dz,2.3,.055,.13,wood)
-  for (const y of [.68,.86]) s.box(x,y,z-.27,2.3,.13,.045,wood,0,-.16)
-  for (const side of [-1,1]) {
-    s.add(tube([v(x+side*.92,0,z+.22),v(x+side*.92,.42,z+.20),v(x+side*.92,.42,z-.20),v(x+side*.92,.96,z-.32)],.028,6),{color:iron})
-    s.add(tube([v(x+side*.92,0,z-.26),v(x+side*.92,.42,z-.20)],.028,6),{color:iron})
   }
 }
 
@@ -109,6 +67,7 @@ function hangout(s:Sculpt,near:Seat[],x:number,z:number,count:number,turn:number
     const a=(i-(count-1)/2)*.95,seated=random()<.6
     near.push({x:x+Math.cos(turn)*a+(random()-.5)*.3,y:seated?-.04:0,z:z-Math.sin(turn)*a+(random()-.5)*.4,seated,turn:turn+(random()-.5)*.7,energy:.25+random()*.75})
   }
+  if (seed%3===2) near.push({x:x+Math.cos(turn)*(count*.5+.25)+Math.sin(turn)*.35,y:0,z:z-Math.sin(turn)*(count*.5+.25)+Math.cos(turn)*.35,seated:false,turn:turn-.4,who:'puppy'})
   for (let i=0;i<Math.max(2,count-1);i++) {
     backpack(s,x-Math.sin(turn)*.85+Math.cos(turn)*(i-1)*.52,0,z-Math.cos(turn)*.85-Math.sin(turn)*(i-1)*.52,turn+(random()-.5),bagTones[(seed+i)%bagTones.length])
   }
@@ -120,30 +79,6 @@ function bikeRack(s:Sculpt,x:number,z:number,count:number,seed:number) {
   const w=count*.62
   s.add(tube([v(x-w/2-.2,0,z-.25),v(x-w/2-.2,.62,z-.25),v(x+w/2+.2,.62,z-.25),v(x+w/2+.2,0,z-.25)],.03,6),{color:0xb9c4c6})
   for (let i=0;i<count;i++) bicycle(s,x-w/2+.31+i*.62,z,1.12+Math.sin(i*2.3)*.08,tones[(i+seed)%tones.length],.12)
-}
-
-/** Snack cart: striped parasol, glass jars and a little menu board. */
-function snackCart(s:Sculpt,glow:Sculpt,seats:Seat[],x:number,z:number) {
-  s.box(x,.78,z,1.7,.62,.78,0xf7e7c4)
-  s.box(x,.80,z+.395,1.5,.40,.02,0xd9493c)
-  s.box(x,1.12,z,1.85,.07,.92,wood)
-  for (const side of [-1,1]) {
-    s.add(new T.TorusGeometry(.33,.035,6,22),{color:0x23262b,at:place(x+side*.52,.36,z+.44)})
-    for (let i=0;i<4;i++) s.add(tube([v(x+side*.52-Math.cos(i*.785)*.31,.36-Math.sin(i*.785)*.31,z+.44),v(x+side*.52+Math.cos(i*.785)*.31,.36+Math.sin(i*.785)*.31,z+.44)],.010,4),{color:0xd8d5c8})
-  }
-  for (let i=0;i<4;i++) {
-    const jar=[0xff8f6b,0xffd76a,0x9fd4a0,0xf4a3b8][i]
-    s.add(new T.CylinderGeometry(.11,.10,.26,10),{color:jar,at:place(x-.55+i*.29,1.29,z+.12)})
-    s.add(new T.CylinderGeometry(.115,.115,.05,10),{color:cream,at:place(x-.55+i*.29,1.44,z+.12)})
-  }
-  glow.ball(x+.66,1.34,z+.1,.09,.11,.09,0xffdf98)
-  s.add(tube([v(x-.2,1.1,z-.2),v(x-.2,2.65,z-.2)],.032,6),{color:cream})
-  for (let i=0;i<10;i++) {
-    const wedge=new T.ConeGeometry(1.45,.52,2,1,false,i*Math.PI/5,Math.PI/5)
-    s.add(wedge,{color:i%2?cream:0xd9493c,at:place(x-.2,2.62,z-.2)})
-    s.add(wedge,{color:i%2?cream:0xd9493c,at:place(x-.2,2.61,z-.2,1,.96,1)})
-  }
-  seats.push({x:x+.1,y:0,z:z-.75,seated:false,energy:.2},{x:x+1.45,y:0,z:z+.3,seated:false,turn:-1.2,energy:.6},{x:x-1.4,y:0,z:z+.45,seated:false,turn:1.1,energy:.5})
 }
 
 /** Three-storey school with open corridors, a tiled roof and a clock over the entrance. */
@@ -198,120 +133,110 @@ function mural(group:T.Group,f:Pitch,venue:Venue,x:number,z:number) {
   void paintMural(canvas,venue).then(changed=>{ if (changed && sign.parent===group) map.needsUpdate=true })
 }
 
-const facades=[0xe0a06c,0xc9745a,0xe9cf9c,0x8fa79a,0xd98a7a,0xb7a0b4,0xf0dcb4]
-function townhouse(s:Sculpt,glass:Sculpt,x:number,z:number,w:number,floors:number,seed:number,shop:boolean) {
-  const random=seeded(seed*31+7),wall=facades[seed%facades.length],h=floors*2.35+.7,d=4.2
-  const trim=0xfff0d6,shutter=[0x2f6e64,0x3c5f86,0x9a4936,0x587a42][seed%4]
-  const deep=new T.Color(wall).multiplyScalar(.80).getHex()
-  s.box(x,h/2,z-d/2,w,h,d,wall)
-  s.box(x,.28,z+.03,w+.04,.56,.10,deep)
-  s.box(x,h-.06,z-d/2+.05,w+.34,.20,d+.36,trim)
-  s.box(x,2.62,z+.04,w+.06,.13,.14,trim)
-  // Pitched tile roof with a visible front slope.
-  const roof=[0x9a4a35,0x7c4a3c,0xb35f3d][seed%3]
-  for (let row=0;row<5;row++) s.box(x,h+.13+row*.30,z-.12-row*.42,w+.40-row*.06,.12,.56,row%2?roof:new T.Color(roof).multiplyScalar(.86).getHex(),0,.62)
-  s.box(x+(random()-.5)*w*.5,h+1.5,z-1.5,.55,1.4,.55,0x9c5b46)
-  const columns=Math.max(2,Math.round(w/1.65)),step=w/columns
-  for (let level=shop?1:0;level<floors;level++) for (let c=0;c<columns;c++) {
-    const wx=x-w/2+step*(c+.5),wy=level*2.35+1.55
-    if (level===0 && c===Math.floor(columns/2)) {
-      s.box(wx,1.05,z+.03,1.0,2.1,.08,trim)
-      s.box(wx,1.0,z+.06,.80,1.9,.08,shutter)
-      glass.box(wx,1.6,z+.11,.5,.45,.02,0xffdf9a)
-      continue
-    }
-    s.box(wx,wy,z+.03,.86,1.24,.07,trim)
-    glass.box(wx,wy,z+.075,.68,1.06,.02,random()>.45?0xffdc92:0x9cc3cf)
-    s.box(wx,wy,z+.09,.05,1.06,.03,trim)
-    s.box(wx,wy+.12,z+.09,.68,.05,.03,trim)
-    for (const side of [-1,1]) s.box(wx+side*.60,wy,z+.07,.30,1.22,.06,shutter)
-    if (random()>.45) {
-      s.box(wx,wy-.70,z+.17,.86,.18,.24,0x8b5638)
-      for (let k=0;k<5;k++) s.ball(wx-.32+k*.16,wy-.55,z+.19,.11,.10,.10,[0x4f8a45,0xff8a7a,0x4f8a45,0xffd76a,0x4f8a45][k])
-    }
-  }
-  if (shop) {
-    s.box(x,1.25,z+.04,w-.5,2.0,.08,0x3a2d2a)
-    glass.box(x-.45,1.25,z+.09,w-1.9,1.6,.02,0xffd98a)
-    s.box(x+w/2-.80,1.05,z+.08,.85,1.95,.06,shutter)
-    s.box(x,2.62,z+.14,w-.4,.42,.14,shutter)
-    stripes(s,x,2.42,z+.1,w-.3,1.25,.42,[0xd8503f,0x1f9d8c,0xe39a2c][seed%3],cream)
-    for (const dx of [-1.1,.3]) {
-      s.add(tube([v(x+dx,0,z+1.7),v(x+dx,.66,z+1.7)],.03,6),{color:iron})
-      s.add(new T.CylinderGeometry(.36,.36,.05,14),{color:cream,at:place(x+dx,.68,z+1.7)})
-      for (const side of [-1,1]) s.box(x+dx+side*.52,.40,z+1.7,.34,.06,.34,shutter)
-    }
+/** A cart with its seller behind and a customer or two in front. */
+function stall(s:Sculpt,seats:Seat[],kind:'drinkCart'|'breadCart',x:number,z:number) {
+  addProp(s,kind,x,z)
+  seats.push({x:x-.15,y:0,z:z-.95,seated:false,energy:.2,who:kind==='drinkCart'?'barista':'baker'},
+    {x:x+1.75,y:0,z:z+.35,seated:false,turn:-1.2,energy:.6,who:kind==='drinkCart'?'girl':'mum'},{x:x-1.75,y:0,z:z+.45,seated:false,turn:1.1,energy:.5,who:kind==='drinkCart'?'dad':'grandma'})
+}
+/** Park bench with room for two. */
+function benchFor(s:Sculpt,seats:Seat[],x:number,z:number,pair:[FolkId,FolkId]|[]) {
+  addProp(s,'bench',x,z)
+  pair.forEach((who,i)=>seats.push({x:x-.42+i*.86,y:.42,z:z-.04,seated:true,energy:.55+i*.3,who}))
+}
+function picnicFor(s:Sculpt,seats:Seat[],x:number,z:number) {
+  addProp(s,'picnic',x,z,.12)
+  seats.push({x:x-.65,y:0,z:z+.10,seated:true,turn:.5,who:'mum'},{x:x+.05,y:0,z:z-.42,seated:true,turn:-.1,who:'girl'},{x:x+.95,y:0,z:z+.35,seated:false,turn:-.5,who:'puppy'})
+}
+function parked(group:T.Group,id:VehicleId,x:number,z:number,turn:number,color?:number) {
+  const model=vehicle(id,color,0,false)
+  model.position.set(x,0,z)
+  model.rotation.y=turn
+  group.add(model)
+}
+/** Row of toy-town fronts between two points, shops mixed in. */
+function row(s:Sculpt,glow:Sculpt,from:number,to:number,z:number,seed:number,low:number,high:number) {
+  const random=seeded(seed*19+5)
+  let x=from,i=seed
+  while (x<to-3.4) {
+    const w=Math.min(to-x,4.4+random()*2.2)
+    townHouse(s,glow,x+w/2,z-random()*.4,w,low+Math.floor(random()*(high-low+1)),i,i%2===1)
+    x+=w+.10
+    i++
   }
 }
-
-function park(group:T.Group,s:Sculpt,glow:Sculpt,seats:Seat[],trees:TreeSpot[],f:Pitch) {
-  const random=seeded(36),l=f.length,far=-f.width/2
-  const stand=Math.min(11,l*.36),center=-l*.17
-  bleacher(s,seats,center,far-9.3,stand,3,.62,'park')
-  const lawn=new T.Mesh(new T.PlaneGeometry(l+170,190),new T.MeshLambertMaterial({color:0x6c9c3e}))
+function meadow(group:T.Group,l:number,color:number) {
+  const lawn=new T.Mesh(new T.PlaneGeometry(l+170,190),new T.MeshLambertMaterial({color}))
   lawn.rotation.x=-Math.PI/2
   lawn.position.y=-.06
   group.add(lawn)
-  for (const x of [l*.20,l*.40]) {
-    bench(s,x,far-4.6)
-    seats.push({x:x-.55,y:.38,z:far-4.55,seated:true,energy:.9},{x:x+.25,y:.38,z:far-4.55,seated:true})
-  }
-  for (const x of [-l*.40,l*.14,l*.47]) lampPost(s,glow,x,far-4.9)
-  // Quiet road between the trees, with a pavement on both sides.
-  const road=new T.Mesh(new T.PlaneGeometry(l+120,4.2),new T.MeshLambertMaterial({color:0x6a6c70}))
-  road.rotation.x=-Math.PI/2
-  road.position.set(0,.02,far-16.6)
-  road.receiveShadow=true
-  group.add(road)
-  for (const z of [far-14.3,far-18.9]) s.box(0,.05,z,l+120,.12,z<far-15?1.1:.34,0xe2cfa6)
-  for (let x=-l/2-30;x<l/2+30;x+=2.8) s.box(x,.03,far-16.6,1.3,.012,.11,0xf6e6be)
+}
+
+/** City park: sandy paths, fountain, planted ring, stone wall with a gate, then the road and the school. */
+function park(group:T.Group,s:Sculpt,glow:Sculpt,seats:Seat[],trees:TreeSpot[],f:Pitch) {
+  const random=seeded(36),l=f.length,far=-f.width/2
+  const stand=Math.min(11,l*.36),center=-l*.17,door=l*.31,ring=-l*.44
+  bleacher(s,seats,center,far-9.3,stand,3,.62,'park')
+  meadow(group,l,0x5fa344)
+  path(s,-l/2-26,far-6.6,l/2+26,far-6.6,2.9)
+  path(s,door,far-6.6,door,far-14.0,2.6)
+  path(s,ring,far-6.6,ring,far-10.4,1.8)
+  fountain(s,door,far-10.4,1.55)
+  planter(s,ring,far-10.6,1.35)
+  trees.push({x:ring,y:.40,z:far-10.6,scale:.92,kind:0})
+  benchFor(s,seats,l*.20,far-4.6,['grandpa','grandma']);benchFor(s,seats,l*.40,far-4.6,['mum','boy'])
+  benchFor(s,seats,door-3.6,far-11.6,[]);benchFor(s,seats,door+3.6,far-11.6,['cyclist','dad'])
+  for (const x of [-l*.40,l*.14,l*.47]) lantern(s,glow,x,far-4.9)
+  // Wall and gate toward the road.
+  const wz=far-13.75
+  wall(s,-l/2-24,door-2.0,wz);wall(s,door+2.0,l/2+24,wz)
+  gate(s,glow,door,wz)
+  road(s,far-16.6,4.4,l+110,door)
+  pavement(s,far-20.0,2.0,l+110)
   bikeRack(s,l*.03,far-4.55,5,0)
   bicycle(s,l*.31,far-4.4,.16,0xe8692e)
   bicycle(s,-l*.46,far-4.4,-.3,0x2c8fa3)
-  snackCart(s,glow,seats,l*.13,far-6.5)
-  school(s,glow,l*.06,far-30,Math.min(34,l*.8))
-  // Picnic spot.
-  const px=l*.33,pz=far-9.6
-  for (let i=0;i<6;i++) for (let k=0;k<4;k++) s.box(px-1.1+i*.44,.10,pz-.7+k*.44,.44,.03,.44,(i+k)%2?0xe2574b:0xfff3dc)
-  s.box(px+.4,.28,pz-.1,.55,.32,.38,wood)
-  s.add(tube([v(px+.16,.40,pz-.1),v(px+.4,.68,pz-.1),v(px+.64,.40,pz-.1)],.022,6),{color:wood})
-  seats.push({x:px-1.0,y:-.02,z:pz-.6,seated:true,turn:.4},{x:px-.2,y:-.02,z:pz-.85,seated:true,turn:-.2})
-  // Treeline: a loose front row, then two denser rows for depth.
-  for (let x=-l/2-9;x<l/2+11;x+=4.7) {
-    if (Math.abs(x-center)>stand/2+1.8) trees.push({x:x+random()*1.4,z:far-11.3-random()*1.5,scale:1.05+random()*.30,warm:random()>.78})
+  stall(s,seats,'drinkCart',l*.115,far-9.0)
+  stall(s,seats,'breadCart',l*.52,far-9.2)
+  picnicFor(s,seats,-l*.62,far-9.6);picnicFor(s,seats,l*.115,far-11.9)
+  addProp(s,'parasol',-l*.62-1.5,far-10.6)
+  const width=Math.min(34,l*.8),middle=l*.06
+  school(s,glow,middle,far-29,width)
+  row(s,glow,middle+width/2+1.5,l/2+30,far-22.2,3,2,4)
+  row(s,glow,-l/2-30,middle-width/2-1.5,far-22.2,6,2,4)
+  // Trees and shrubs inside the wall, thick where nobody sits.
+  const free=(x:number)=>Math.abs(x-center)>stand/2+1.2&&Math.abs(x-door)>5.2&&Math.abs(x-ring)>2.6
+  for (let x=-l/2-14,i=0;x<l/2+16;x+=3.6,i++) {
+    const at=x+random()*1.2
+    if (free(at)) trees.push({x:at,z:far-12.2-random()*.5,scale:.78+random()*.24,kind:[0,1,2,0][i%4],warm:random()>.84})
+    if (free(at+1.8)) bush(s,at+1.8,far-11.9-random()*.6,.85+random()*.35,i)
   }
-  for (const [row,gap] of [[20.6,4.3],[27,5.2]] as const) for (let x=-l/2-20;x<l/2+22;x+=gap) {
-    if (Math.abs(x-l*.06)<Math.min(34,l*.8)*.40 && random()<.72) continue
-    trees.push({x:x+random()*2,z:far-row-random()*3,scale:1.30+random()*.55,warm:random()>.66})
+  for (let x=-l/2-10,i=0;x<l/2+11;x+=6.1,i++) if (Math.abs(x-door)>2.4) bush(s,x,far-8.55,.55+random()*.2,i+3)
+  for (let x=-l/2-20;x<l/2+22;x+=6.4) if (Math.abs(x-middle)<width/2+1 && Math.abs(x-middle)>3.4) trees.push({x,z:far-22.6-random(),scale:.92+random()*.25,warm:random()>.6})
+  for (const side of [-1,1]) for (let z=far-3.6,i=0;z<f.width/2+5;z+=4.6,i++) {
+    trees.push({x:side*(l/2+8.4+random()*2.6),z:z+random()*1.2,scale:1.0+random()*.35,kind:[2,0,1][i%3],warm:random()>.80})
+    bush(s,side*(l/2+7.0+random()),z+2.2,.8+random()*.4,i)
   }
-  for (const side of [-1,1]) for (let z=far-4;z<f.width/2+5;z+=5.2) {
-    trees.push({x:side*(l/2+9+random()*3),z:z+random()*1.5,scale:1.15+random()*.4,warm:random()>.7})
-  }
-  const hills=[0x86b06a,0x6f9f6c,0x9dbb7b]
-  for (let i=0;i<9;i++) s.add(new T.SphereGeometry(1,20,12),{color:hills[i%3],at:place((i-4)*(l/8+9),-2.4,far-46-random()*12,13+random()*9,7+random()*5,12)})
-  for (const side of [-1,1]) for (let i=0;i<3;i++) townhouse(s,glow,l*.06+side*(Math.min(34,l*.8)/2+5+i*7),far-32-random()*3,4.4+random()*1.4,2+i%2,i+3+side,false)
+  rocks(s,l*.62,far-8.6,1.0,2);rocks(s,-l*.56,far-4.9,.8,5)
+  const hills=[0x73b665,0x5fa566,0x8cc070]
+  for (let i=0;i<9;i++) s.add(new T.SphereGeometry(1,20,12),{color:hills[i%3],at:place((i-4)*(l/8+9),-2.4,far-50-random()*12,13+random()*9,7+random()*5,12)})
   addFlowers(group,[
-    [-l/2-6,l/2+6,far-4.2,far-2.3],[l*.16,l/2+8,far-10.6,far-8],[-l/2-9,center-stand/2-.6,far-10.6,far-8],
+    [-l/2-6,l/2+6,far-4.2,far-2.3],[-l/2-9,center-stand/2-.6,far-10.6,far-8.6],
     [-l/2-8,-l/2-1.6,far,f.width/2+3],[l/2+1.6,l/2+8,far,f.width/2+3],[-l/2,l/2,f.width/2+2.0,f.width/2+4.2],
-  ],1.7)
+  ],1.5)
 }
 
+/** Shopping street: pavement, a road with a crossing and signals, and a full row of coloured houses. */
 function street(group:T.Group,s:Sculpt,glow:Sculpt,seats:Seat[],trees:TreeSpot[],f:Pitch) {
-  const random=seeded(27),l=f.length,far=-f.width/2
-  const surround=new T.Mesh(new T.PlaneGeometry(l+170,190),new T.MeshLambertMaterial({color:0xa68f78}))
-  surround.rotation.x=-Math.PI/2
-  surround.position.y=-.06
-  const road=new T.Mesh(new T.PlaneGeometry(l+90,6.4),new T.MeshLambertMaterial({color:0x59636c}))
-  road.rotation.x=-Math.PI/2
-  road.position.set(0,.012,far-13.4)
-  road.receiveShadow=true
-  group.add(surround,road)
-  for (const z of [far-10.1,far-16.7]) s.box(0,.07,z,l+90,.14,.26,0xe4d3b5)
-  for (let x=-l/2-26;x<l/2+28;x+=2.8) s.box(x,.022,far-13.4,1.3,.012,.13,0xf6e6be)
-  for (let i=0;i<7;i++) s.box(l*.02+i*.62,.022,far-13.4,.36,.012,5.6,0xf6e6be)
+  const random=seeded(27),l=f.length,far=-f.width/2,cross=l*.02+1.86
+  meadow(group,l,0x9b958f)
+  pavement(s,far-7.2,5.4,l+90)
+  road(s,far-13.4,6.4,l+90,cross)
+  pavement(s,far-18.1,2.7,l+90)
   bleacher(s,seats,-l*.20,far-4.9,Math.min(9,l*.30),3,.62,'street')
   bikeRack(s,l*.02,far-4.6,4,2)
-  snackCart(s,glow,seats,-l*.44,far-7.6)
+  stall(s,seats,'drinkCart',-l*.45,far-5.4)
+  stall(s,seats,'breadCart',l*.53,far-5.5)
   // Chain-link fence with a painted rail.
   const fence:number[]=[],fz=far-2.35,fx=l/2+3.0,height=2.3
   for (let x=-fx;x<fx;x+=.34) {
@@ -322,14 +247,8 @@ function street(group:T.Group,s:Sculpt,glow:Sculpt,seats:Seat[],trees:TreeSpot[]
   group.add(new T.LineSegments(wire,new T.LineBasicMaterial({color:0xdfe6e2,transparent:true,opacity:.28})))
   for (let x=-fx;x<=fx+.1;x+=fx/6) s.add(tube([v(x,0,fz),v(x,height+.12,fz)],.045,7),{color:0x2f6e64})
   s.add(tube([v(-fx,height,fz),v(fx,height,fz)],.038,7),{color:0x2f6e64})
-  let x=-l/2-17,i=0
-  while (x<l/2+17) {
-    const w=4.6+random()*2.4
-    townhouse(s,glow,x+w/2,far-19.4-random()*.7,w,2+Math.floor(random()*2.4),i,i%3===1)
-    x+=w+.12
-    i++
-  }
-  for (let k=0;k<9;k++) townhouse(s,glow,(k-4)*(l/9+5),far-30,6,4+k%3,k+2,false)
+  row(s,glow,-l/2-24,l/2+24,far-19.6,1,2,4)
+  for (let k=0;k<9;k++) townHouse(s,glow,(k-4)*(l/9+5.4),far-29,6.4,4+k%3,k+2,false)
   // Power poles with sagging lines.
   const poles=[-l*.52,-l*.17,l*.18,l*.53]
   poles.forEach((px,k)=>{
@@ -339,19 +258,24 @@ function street(group:T.Group,s:Sculpt,glow:Sculpt,seats:Seat[],trees:TreeSpot[]
     if (next===undefined) return
     for (const dz of [-.7,0,.7]) s.add(tube(Array.from({length:9},(_,n)=>v(T.MathUtils.lerp(px,next,n/8)+dz,7.0-Math.sin(n/8*Math.PI)*.75,far-17.3)),.014,4),{color:0x2b2b30})
   })
-  for (const tx of [l*.09,l*.33,l*.55,-l*.48,-l*.62]) {
-    trees.push({x:tx,z:far-8.2,scale:.98+random()*.2,warm:random()>.35,kind:Math.floor(random()*2)})
-    s.add(loft([{y:0,rx:.72,rz:.72},{y:.34,rx:.76,rz:.76}],8),{color:0xb86d4e,at:place(tx,0,far-8.2)})
+  // Traffic keeps right: each signal stands on the driver's side of the crossing.
+  signal(s,glow,cross-3.1,far-9.75,1);signal(s,glow,cross+3.1,far-17.05,-1)
+  for (const lx of [-l*.40,l*.24,l*.48]) streetLight(s,glow,lx,far-9.6,-1)
+  for (const [i,tx] of [l*.12,l*.33,l*.62,-l*.33,-l*.62].entries()) {
+    trees.push({x:tx,y:.24,z:far-8.9,scale:.78+random()*.16,warm:i%2===1,kind:i%2})
+    s.box(tx,.22,far-8.9,1.7,.34,1.3,0xaeb4ba);s.box(tx,.40,far-8.9,1.46,.04,1.06,0x6b4a35)
+    for (const side of [-1,1]) s.ball(tx+side*.45,.46,far-8.75,.28,.22,.28,i%2?0x2fa35a:0x1f7a4c)
   }
-  for (const lx of [-l*.40,l*.21,l*.46]) lampPost(s,glow,lx,far-9.2)
-  for (const bx of [l*.15,l*.40]) {
-    bench(s,bx,far-5.2)
-    seats.push({x:bx-.5,y:.38,z:far-5.15,seated:true,energy:.85},{x:bx+.35,y:.38,z:far-5.15,seated:true})
-  }
+  benchFor(s,seats,l*.15,far-5.2,['grandpa','boy']);benchFor(s,seats,l*.40,far-5.2,['mum','girl'])
   bicycle(s,l*.27,far-4.4,.12,0xe8692e)
-  bicycle(s,l*.31,far-4.7,.20,0x3a78b0)
-  bicycle(s,-l*.45,far-4.5,-.15,0xd9a72e)
-  addStreetModel(group,'motorbike',l*.24,far-9.0,1.2)
+  bicycle(s,-l*.36,far-4.7,.20,0x3a78b0)
+  addProp(s,'parasol',l*.27+1.1,far-5.9)
+  parked(group,'van',-l*.58,far-9.35,Math.PI/2)
+  for (const side of [-1,1]) for (let z=far+1,i=0;z<f.width/2+4;z+=6.4,i++) {
+    const x=side*(l/2+8.6)
+    trees.push({x,y:.24,z,scale:.86+random()*.2,warm:i%2===0,kind:i%2})
+    s.box(x,.22,z,1.7,.34,1.7,0xaeb4ba);s.box(x,.40,z,1.46,.04,1.46,0x6b4a35)
+  }
   addFlowers(group,[[l*.05,l*.5,far-3.6,far-2.8],[-l*.5,-l*.4,far-3.6,far-2.8]],1.6)
 }
 
@@ -368,7 +292,7 @@ function palm(s:Sculpt,x:number,z:number,k:number,seed:number) {
   for (let i=0;i<3;i++) s.ball(top.x+Math.cos(i*2.1)*.16,top.y-.12,top.z+Math.sin(i*2.1)*.16,.12,.13,.12,0x7a4d2c)
 }
 
-function waterfront(group:T.Group,s:Sculpt,glow:Sculpt,seats:Seat[],f:Pitch) {
+function waterfront(group:T.Group,s:Sculpt,glow:Sculpt,seats:Seat[],trees:TreeSpot[],f:Pitch) {
   const random=seeded(52),l=f.length,far=-f.width/2
   const water=new T.ShaderMaterial({
     uniforms:{time:climate.uTime,dusk:climate.uDusk},
@@ -409,27 +333,24 @@ function waterfront(group:T.Group,s:Sculpt,glow:Sculpt,seats:Seat[],f:Pitch) {
     s.ball(x,1.10,edge+.2,.11,.09,.11,0x2f8fa8)
   }
   for (const y of [.55,.92]) s.add(tube([v(-l/2-19,y,edge+.2),v(l/2+19,y,edge+.2)],.035,6),{color:0xf3e6c8})
+  pavement(s,far-9.4,2.6,l+38)
   bleacher(s,seats,-l*.18,far-6.6,Math.min(10,l*.32),3,.62,'waterfront')
   bikeRack(s,l*.02,far-5.0,4,1)
-  snackCart(s,glow,seats,l*.50,far-6.4)
-  for (const x of [l*.13,l*.27,l*.41]) {
-    const color=[0xe2574b,0x2f8fa8,0xf2b63d][Math.round(x*3)%3]
-    s.add(tube([v(x,0,far-7.4),v(x,2.6,far-7.4)],.035,6),{color:cream})
-    for (let i=0;i<10;i++) {
-      const a=i*Math.PI/5
-      const wedge=new T.ConeGeometry(1.35,.55,2,1,false,a,Math.PI/5)
-      s.add(wedge,{color:i%2?cream:color,at:place(x,2.55,far-7.4)})
-      s.add(wedge,{color:i%2?cream:color,at:place(x,2.545,far-7.4,1,.98,1)})
-    }
-    for (const side of [-1,1]) {
-      s.box(x+side*.78,.34,far-7.1,.55,.07,1.25,color)
-      s.box(x+side*.78,.62,far-7.75,.55,.07,.72,color,0,.95)
-      seats.push({x:x+side*.78,y:.30,z:far-7.25,seated:true})
+  stall(s,seats,'drinkCart',l*.52,far-6.6)
+  stall(s,seats,'breadCart',-l*.47,far-6.6)
+  for (const [i,x] of [l*.13,l*.27,l*.41].entries()) {
+    addProp(s,'parasol',x,far-7.3,0,[0x2f7fc4,0xe2574b,0x2a9c94][i])
+    if (i===1) picnicFor(s,seats,x,far-6.1)
+    else for (const side of [-1,1]) {
+      addProp(s,'campChair',x+side*.75,far-6.6,-side*.12,side<0?0x2f6db5:0xe2643a)
+      seats.push({x:x+side*.75,y:.40,z:far-6.62,seated:true,who:(['dad','grandma','cyclist','grandpa'] as const)[i+(side>0?1:0)]})
     }
   }
-  for (let x=-l/2-7,i=0;x<l/2+9;x+=5.6,i++) if (Math.abs(x+l*.16)>l*.21+1) palm(s,x+random(),far-10.5-random()*2,.95+random()*.3,i)
+  for (let x=-l/2-7,i=0;x<l/2+9;x+=5.6,i++) if (Math.abs(x+l*.16)>l*.21+1) palm(s,x+random(),far-11.9-random()*.8,.95+random()*.3,i)
   for (const side of [-1,1]) for (let i=0;i<3;i++) palm(s,side*(l/2+8+random()*2),far+2+i*f.width*.36,1+random()*.25,i+20+side)
-  for (const lx of [-l*.42,l*.05,l*.47]) lampPost(s,glow,lx,far-4.2)
+  for (const lx of [-l*.40,l*.05,l*.47]) lantern(s,glow,lx,far-4.3)
+  for (let x=-l/2-15,i=0;x<l/2+16;x+=4.7,i++) bush(s,x,edge+1.15,.62+random()*.2,i)
+  for (const side of [-1,1]) { rocks(s,side*(l/2+6.6),far-4.6,1.1,side+4);rocks(s,side*(l/2+7.4),far+f.width*.52,.9,side+8) }
   bicycle(s,l*.20,far-4.3,.2,0x2c8fa3)
   // Sailing boats with shaped hulls.
   for (const [i,x] of [-l*.44,-l*.05,l*.17,l*.46].entries()) {
@@ -445,12 +366,20 @@ function waterfront(group:T.Group,s:Sculpt,glow:Sculpt,seats:Seat[],f:Pitch) {
     back.setIndex([0,2,1,3,5,4])
     s.add(back,{color:i%2?0xffd59a:0xfffaf0,at:place(x,0,z)})
   }
-  const bx=l*.33,bz=edge-26
-  s.add(new T.SphereGeometry(1,12,8),{color:0x8a8577,at:place(bx,-1.2,bz,5,1.6,3.4)})
-  for (let i=0;i<8;i++) s.add(loft([{y:i*.95,rx:1.15-i*.07,rz:1.15-i*.07},{y:(i+1)*.95,rx:1.08-i*.07,rz:1.08-i*.07}],16),{color:i%2?0xd8503f:cream,at:place(bx,.1,bz)})
-  s.add(new T.CylinderGeometry(.95,.95,.14,16),{color:iron,at:place(bx,7.8,bz)})
-  glow.add(new T.CylinderGeometry(.42,.42,.8,10),{color:0xffd88a,at:place(bx,8.25,bz)})
-  s.add(new T.ConeGeometry(.72,.7,14),{color:0xd8503f,at:place(bx,9.0,bz)})
+  // Grassy cliffs rising out of the bay; the lighthouse stands on the largest.
+  const bx=l*.33,bz=edge-27,crown=cliff(s,bx,bz,11,7,2,4,-1.2)
+  cliff(s,-l*.42,edge-31,14,8,3,7,-1.2)
+  for (const [cx,cz,w,levels,seed] of [[-l/2-22,edge-10,12,3,2],[l/2+23,edge-13,13,3,9],[-l*.06,edge-44,9,2,12]] as const) {
+    const top=cliff(s,cx,cz,w,w*.62,levels,seed,-1.2)
+    trees.push({x:top.x,y:top.y-.2,z:top.z,scale:1.0,kind:3})
+    for (const side of [-1,1]) trees.push({x:cx+side*w*.40,y:.35,z:cz+w*.10,scale:.85,kind:side<0?3:4,warm:side>0})
+  }
+  for (const [x,k] of [[-l*.42-5.4,3],[-l*.42+5.6,4],[bx-4.4,3],[bx+4.6,2]] as const) trees.push({x,y:.35,z:(x<0?edge-31:bz)+.8,scale:.85,kind:k,warm:k===4})
+  for (let i=0;i<7;i++) rocks(s,-l/2-8+i*(l+16)/6,edge-1.4-random(),.9+random()*.5,i+20,-.95)
+  for (let i=0;i<8;i++) s.add(loft([{y:i*.95,rx:1.15-i*.07,rz:1.15-i*.07},{y:(i+1)*.95,rx:1.08-i*.07,rz:1.08-i*.07}],16),{color:i%2?0xd8503f:cream,at:place(crown.x,crown.y,crown.z)})
+  s.add(new T.CylinderGeometry(.95,.95,.14,16),{color:iron,at:place(crown.x,crown.y+7.7,crown.z)})
+  glow.add(new T.CylinderGeometry(.42,.42,.8,10),{color:0xffd88a,at:place(crown.x,crown.y+8.15,crown.z)})
+  s.add(new T.ConeGeometry(.72,.7,14),{color:0xd8503f,at:place(crown.x,crown.y+8.9,crown.z)})
   for (let i=0;i<6;i++) s.add(new T.SphereGeometry(1,18,10),{color:[0x6d7fa0,0x8590aa,0x5f7596][i%3],at:place((i-2.5)*24,-2,-f.width/2-88-random()*8,20,7+random()*6,8)})
   const sun=new T.Mesh(new T.CircleGeometry(4.2,48),new T.MeshBasicMaterial({color:0xffd69f,fog:false,toneMapped:false,transparent:true,depthWrite:false}))
   sun.position.set(11,8.5,edge-74)
@@ -467,7 +396,7 @@ export function buildScenery(group:T.Group,f:Pitch,venue:Venue,fine:boolean):Sce
   let sun:ReturnType<typeof waterfront>|undefined
   if (venue==='park') park(group,s,glow,seats,trees,f)
   else if (venue==='street') street(group,s,glow,seats,trees,f)
-  else sun=waterfront(group,s,glow,seats,f)
+  else sun=waterfront(group,s,glow,seats,trees,f)
   // Small groups of classmates around the pitch. Nobody bought a ticket here.
   hangout(s,near,-l*.34,far-2.75,4,0,1)
   hangout(s,near,l*.20,far-2.85,3,0,2)
@@ -478,7 +407,7 @@ export function buildScenery(group:T.Group,f:Pitch,venue:Venue,fine:boolean):Sce
     if (l>30) hangout(s,near,side*(l/2+3.6),far+f.width*.78,4,-side*Math.PI/2,12+side)
   }
   const random=seeded(19)
-  for (const side of [-1,1]) flags.push({x:(venue==='park'?-l*.17:-l*.19)+side*1.4,y:2.5,z:far-(venue==='street'?6.9:venue==='park'?11.3:8.6),color:side<0?teal:orange,size:.85})
+  for (const side of [-1,1]) flags.push({x:(venue==='park'?-l*.17:-l*.19)+side*1.4,y:2.5,z:far-(venue==='street'?6.9:venue==='park'?11.3:8.6),color:side<0?0x2f7fc4:0xf26a2b,size:.85})
   addSpectators(group,fine?seats:seats.filter((_,i)=>i%5!==0),false)
   addSpectators(group,near,fine,false)
   addFlags(group,flags)
@@ -486,7 +415,7 @@ export function buildScenery(group:T.Group,f:Pitch,venue:Venue,fine:boolean):Sce
   if (venue==='street') mural(group,f,venue,l*.26,far-2.75)
   for (const x of [-l*.42,l*.37]) floodlight(s,glow,x,far-3.98)
   addEquipment(group,l*.06,far-3.3)
-  addSidelineKit(group,-l*.06,far-3.1)
+  addSidelineKit(s,-l*.10,far-3.2)
   group.add(s.mesh(rimToon({vertexColors:true})))
   const lamps=new T.MeshBasicMaterial({vertexColors:true})
   if (glow.build().index!.count) group.add(glow.mesh(lamps,false))
