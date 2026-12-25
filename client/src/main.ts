@@ -1,4 +1,4 @@
-import {formatIds, idle, type Action, type Format, type InputState, type Match} from '../../shared/types'
+import {buttons, formatIds, idle, type Action, type Format, type InputState, type Match} from '../../shared/types'
 import {formats} from '../../shared/formats'
 import {hz, makeMatch, step, virtualMatchTicks} from '../../shared/physics'
 import {botInputs} from '../../server/src/botAI'
@@ -6,6 +6,7 @@ import {GameScene} from './game/scene'
 import {GoalReplay} from './game/goalReplay'
 import {setClubCosmetic} from './game/rig'
 import {Controller} from './input/controller'
+import {readGamepad} from './input/gamepad'
 import {ClientNet} from './net/clientNet'
 import {registerOrientation} from './platform/orientation'
 import {pulse} from './platform/haptics'
@@ -165,6 +166,8 @@ function openLobby() {
   lastEvent=0
   calloutUntil=0
   ui.status('')
+  modeFinished=false
+  training=null
   local=makeMatch(format,venue.value as Match['venue'])
   lastRendered=local
   player=formats[format].count-1
@@ -202,6 +205,7 @@ function connect(code?:string) {
   replay.reset()
   game.unlockAudio()
   state='connecting'
+  modeFinished=false
   onlineHalfRound=0
   fallback=false
   ui.status('Đang kết nối…')
@@ -218,6 +222,20 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('[data-format]
 }
 ui.el('solo').onclick=startLocal
 ui.el('home').onclick=openLobby
+function playOn() {
+  if (training!==null) {trainingDone=false;trainingStartedAt=performance.now()}
+  startLocal()
+}
+ui.el('round-back').onclick=openLobby
+ui.el('round-next').onclick=playOn
+// Buttons still held from the last kick must be let go before the pad can choose.
+let padReady=false
+function padChoice() {
+  const pressed=readGamepad(0).buttons
+  if (!pressed) padReady=true
+  else if (padReady && pressed&buttons.pass) playOn()
+  else if (padReady && pressed&buttons.shot) openLobby()
+}
 ui.el('create').onclick=()=>connect()
 join.onsubmit=e=>{
   e.preventDefault()
@@ -348,7 +366,11 @@ const venue=ui.el<HTMLSelectElement>('venue')
 venue.onchange=()=>game.setVenue(venue.value as 'park'|'street'|'waterfront')
 let remainder=0
 const once=()=>{
-  if (modeFinished) return
+  if (modeFinished) {
+    if (selectedMode==='gamepad' && !replay.active && !controls.open && !atmosphere.open) padChoice()
+    return
+  }
+  padReady=false
   if (state==='local' && replay.active) {
     controller.sample()
     return
@@ -526,6 +548,7 @@ function frame(now:number) {
       if (event.kind==='bicycle') ui.status('BICYCLE KICK! Highlight đã được ghi lại.')
     }
   }
+  ui.roundEnd(state==='local'&&modeFinished)
   if (!callout.hidden && callout.dataset.kind) ui.pointBubble(speaker===undefined?undefined:game.screenPoint(speaker))
   requestAnimationFrame(frame)
 }

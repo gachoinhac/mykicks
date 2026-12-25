@@ -16,6 +16,8 @@ Công viên|Park|สวนสาธารณะ|公园|공원|Parque
 Sân phố|Street court|สนามข้างถนน|街头球场|길거리 경기장|Cancha callejera
 Bờ biển|Waterfront|ริมทะเล|海滨|해안|Paseo marítimo
 Đá với máy|Play against bots|เล่นกับบอต|对战电脑|봇과 경기|Jugar contra bots
+Về sảnh|Lobby|ล็อบบี้|返回大厅|로비로|Al inicio
+Đá tiếp|Play on|เล่นต่อ|继续踢|계속하기|Seguir
 Tạo phòng|Create room|สร้างห้อง|创建房间|방 만들기|Crear sala
 Mã phòng|Room code|รหัสห้อง|房间代码|방 코드|Código de sala
 Vào|Join|เข้าร่วม|加入|참가|Unirse

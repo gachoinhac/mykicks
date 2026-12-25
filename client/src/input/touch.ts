@@ -27,6 +27,7 @@ export class Touch {
     this.stick.setAttribute('aria-label','Cần điều hướng')
     this.knob.className = 'touch-knob'
     this.knob.innerHTML = football
+    this.stick.innerHTML = icon('previous').repeat(4)
     this.stick.append(this.knob)
     const row = document.createElement('div')
     row.className = 'touch-actions'
@@ -35,7 +36,9 @@ export class Touch {
       element.type = 'button'
       element.className = 'touch-button touch-' + action
       element.innerHTML = icon(action)
-      element.append(action.toUpperCase())
+      const name = document.createElement('span')
+      name.textContent = action.toUpperCase()
+      element.append(name)
       element.setAttribute('aria-label',action.toUpperCase())
       element.addEventListener('click',event => {
         if (event.detail===0) this.latched |= buttons[action]

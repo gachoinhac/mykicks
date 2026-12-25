@@ -94,7 +94,7 @@ dialog.sheet{background:repeating-linear-gradient(0deg,transparent 0 27px,#3f82a
 .hints .move kbd{background:var(--mint)}
 
 /* Comic callouts */
-.goal{color:var(--ink);font-family:var(--loud);font-style:italic;padding:12px 26px;border-radius:0}
+.goal{color:var(--ink);font-family:var(--loud);font-size:clamp(20px,min(6vw,8.5vh),52px);text-align:center;text-wrap:balance;font-style:italic;padding:12px 26px;border-radius:0}
 .goal::before{background:linear-gradient(174deg,transparent 60%,var(--mark) 60% 84%,transparent 84%),var(--paper)}
 .action-callout,.action-callout[data-kind]{overflow:visible;padding:9px 21px 10px;color:var(--ink);background:radial-gradient(circle at 88% 84%,#ffd034 0 21%,transparent 22%),#fffdf3;border:3.5px solid var(--ink);border-radius:50%/54%;box-shadow:0 4px 0 #17273d47;font:italic 900 clamp(18px,2.5vw,29px)/1.05 var(--loud);letter-spacing:-.02em;text-align:center}
 .action-callout small{display:block;font-size:.46em;letter-spacing:0;color:#3c4c62}
@@ -106,6 +106,21 @@ dialog.sheet{background:repeating-linear-gradient(0deg,transparent 0 27px,#3f82a
 .action-callout.speech::after{top:calc(100% - 9px);margin-left:4.5px;width:13px;height:32px;background:#fffdf3}
 .action-callout.speech[data-kind="bicycle"]::after{background:var(--mark)}
 .edge-player:not([hidden]){border:2.5px solid var(--ink);color:var(--ink);box-shadow:0 2px 0 var(--ink)}
+
+/* Two torn strips under the result: back to the lobby, or straight into another match */
+.round-end{position:absolute;z-index:4;left:50%;display:flex;gap:clamp(12px,2vw,24px);margin-top:clamp(10px,2.4vh,26px);transform:translateX(-50%) rotate(-6deg)}
+.round-end button{position:relative;isolation:isolate;display:flex;align-items:center;gap:10px;min-height:52px;padding:10px 20px;border:0;background:none;color:var(--ink);font:italic 900 clamp(17px,2.2vw,26px)/1.1 var(--loud);letter-spacing:-.02em;white-space:nowrap;animation:callout-in .22s .12s ease-out both;transition:transform .08s ease-out}
+.round-end button::before{content:"";position:absolute;z-index:-1;inset:0;border-radius:3px;background:var(--paper);filter:url(#torn-scrap) var(--drop)}
+.round-end .icon{width:1.45em;height:1.45em;stroke-width:3.800}
+#round-next::before{background:var(--mark)}
+#round-back:hover::before{background:var(--mint)}
+#round-next:hover::before{background:#ffdc62}
+.round-end button:active{transform:translateY(3px)}
+.round-end button:focus-visible{outline-offset:5px;border-radius:4px}
+@keyframes callout-in{from{opacity:0;translate:0 -8px}}
+.round-over :is(#touch,#hints,#action-callout){visibility:hidden}
+.reviewing .round-end{visibility:hidden}
+@media(prefers-reduced-motion:reduce){.round-end button{animation:none}}
 
 /* Replay as a paper strip */
 .replay:not([hidden]){color:var(--ink);border-radius:0;padding:12px 18px 14px}

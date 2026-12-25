@@ -7,7 +7,7 @@ import {getLanguage,hasTranslation,languages,onLanguageChange,setLanguage,status
 
 export function notebook(root:HTMLElement) {
   root.innerHTML = `
-    <svg class="paper-filters" aria-hidden="true"><filter id="torn" x="-3%" y="-8%" width="106%" height="118%"><feTurbulence type="fractalNoise" baseFrequency=".055" numOctaves="3" seed="4"/><feDisplacementMap in="SourceGraphic" scale="7" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
+    <svg class="paper-filters" aria-hidden="true"><filter id="torn" x="-3%" y="-8%" width="106%" height="118%"><feTurbulence type="fractalNoise" baseFrequency=".055" numOctaves="3" seed="4"/><feDisplacementMap in="SourceGraphic" scale="7" xChannelSelector="R" yChannelSelector="G"/></filter><filter id="torn-scrap" x="-15%" y="-15%" width="130%" height="140%"><feTurbulence type="fractalNoise" baseFrequency=".075" numOctaves="3" seed="9"/><feDisplacementMap in="SourceGraphic" scale="6" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
     <div class="world" id="world" aria-label="Sân bóng 3D"></div>
     <header class="top">
       <button class="wordmark" id="home" aria-label="myKicks, về sảnh"><img src="./icons/icon-192.png" alt=""><span><em>my</em>Kicks</span></button>
@@ -23,6 +23,10 @@ export function notebook(root:HTMLElement) {
     <div id="match-note" class="match-note" aria-live="polite"></div>
     <div id="identity" class="identity"></div>
     <div id="goal" class="goal" aria-live="polite" hidden></div>
+    <nav id="round-end" class="round-end" aria-label="Kết thúc trận" hidden>
+      <button type="button" id="round-back">${icon('arrowBack')}<span>Về sảnh</span></button>
+      <button type="button" id="round-next"><span>Đá tiếp</span>${icon('arrowOn')}</button>
+    </nav>
     <div id="replay-frame" class="replay-frame" aria-hidden="true" hidden><i></i><i></i><i></i><i></i><span>REPLAY</span></div>
     ${replayMarkup}
     <div id="action-callout" class="action-callout" aria-live="polite" hidden></div>
@@ -203,6 +207,18 @@ export function notebook(root:HTMLElement) {
     bubble.style.setProperty('--x',String(Math.round(Math.max(half,Math.min(root.clientWidth-half,at.x)))))
     bubble.style.setProperty('--y',String(Math.round(Math.max(top,Math.min(root.clientHeight-120,at.y)))))
   }
+  /** Way on from a finished match, kept just under the torn result banner. */
+  function roundEnd(show:boolean) {
+    const nav=el('round-end')
+    if (nav.hidden===show) {
+      nav.hidden=!show
+      root.classList.toggle('round-over',show)
+      if (show && !matchMedia('(pointer: coarse)').matches) el('round-next').focus({preventScroll:true})
+    }
+    if (!show) return
+    const banner=el('goal'),top=banner.offsetTop+banner.offsetHeight+'px'
+    if (nav.style.top!==top) nav.style.top=top
+  }
   function showMatch(active:boolean,touch:boolean,hints:[key:string,label:string][]) {
     el('lobby').hidden=active
     el('touch').hidden=!(active && touch)
@@ -220,5 +236,5 @@ export function notebook(root:HTMLElement) {
     el('match-note').hidden=!active
     root.classList.toggle('playing',active)
   }
-  return {el,status,select,score,celebration,note,say,pointBubble,showMatch}
+  return {el,status,select,score,celebration,note,say,pointBubble,roundEnd,showMatch}
 }

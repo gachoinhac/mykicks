@@ -51,7 +51,7 @@ Nghe thử ngoài game bằng `pnpm sounds`, tệp WAV nằm trong `output/am-th
 
 ## Chơi
 
-Mỗi trận có 90 giây thi đấu. Đồng hồ dừng khi ăn mừng. Sau khi hiện kết quả 6 giây, hai đội tái đấu và đổi lượt giao bóng. Chủ phòng chọn sân Công viên, Sân phố hoặc Bờ biển cho cả phòng.
+Mỗi trận có 90 giây thi đấu. Đồng hồ dừng khi ăn mừng. Hết trận với máy, chọn **Đá tiếp** hoặc **Về sảnh** dưới bảng kết quả. Với gamepad, A là đá tiếp, B là về sảnh. Phòng online tự tái đấu sau 6 giây và đổi lượt giao bóng. Chủ phòng chọn sân Công viên, Sân phố hoặc Bờ biển cho cả phòng.
 
 P1 có mũi tên và vòng vàng. P2 trên cùng máy có ký hiệu hồng. Số áo và màu đội của bạn hiện bên dưới tỉ số.
 

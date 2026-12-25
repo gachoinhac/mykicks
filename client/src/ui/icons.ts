@@ -22,6 +22,8 @@ const shapes={
   forward:'<path class="solid" d="m12 6 13 10-13 10z"/><path d="M6 6v20"/>',
   camera:'<rect x="3" y="9" width="18" height="15" rx="3"/><path class="solid" d="m21 14 8-4v13l-8-4z"/>',
   previous:'<path d="M20 5 9 16l11 11"/>',
+  arrowBack:'<path d="M28 17c-7-2.500-14-2.500-22-.5"/><path d="M14 7.500 5 16.500l10 8"/>',
+  arrowOn:'<path d="M4 17c7-2.500 14-2.500 22-.5"/><path d="m18 7.500 9 9-10 8"/>',
   next:'<path d="m12 5 11 11-11 11"/>',
 } as const
 export type IconName=keyof typeof shapes
