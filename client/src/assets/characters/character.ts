@@ -9,11 +9,11 @@ export const bone={hips:0,chest:1,head:2,tail:3,
   legR:9,shinR:10,footR:11,armR:12,foreR:13} as const
 /** Joint positions in metres. Leg and arm values are relative to their parent bone. */
 export const joints={
-  hips:1.045,chest:.13,neck:.375,tailY:.30,tailZ:-.120,
-  legX:.098,legY:-.035,knee:-.465,ankle:-.440,
-  armX:.186,armY:.286,elbow:-.245,wrist:-.226,
+  hips:.950,chest:.13,neck:.375,tailY:.30,tailZ:-.120,
+  legX:.112,legY:-.035,knee:-.415,ankle:-.395,
+  armX:.200,armY:.286,elbow:-.245,wrist:-.226,
 }
-export const sole={y:-.096,heel:-.100,toe:.212}
+export const sole={y:-.096,heel:-.112,toe:.238}
 /** Material groups of the character mesh. */
 export const surface={body:0,cloth:1,boots:2,face:3} as const
 
@@ -51,7 +51,7 @@ const cream=0xfff5df,ink=0x20242c
 const ball=new T.SphereGeometry(1,14,10)
 const small=new T.SphereGeometry(1,8,6)
 /** Skull half sizes, and how far its centre sits above the neck joint. */
-const skull={x:.210,y:.232,z:.212},headLift=.226
+const skull={x:.210,y:.232,z:.212},headLift=.246,headSize=1.15
 
 function bend(geometry:T.BufferGeometry,move:(p:T.Vector3)=>void) {
   const position=geometry.getAttribute('position'),p=new T.Vector3()
@@ -107,19 +107,19 @@ function addHair(s:Sculpt,look:CharacterLook,at:T.Matrix4) {
   const color=(p:T.Vector3,out:T.Color)=>{ out.lerpColors(deep,light,T.MathUtils.smoothstep(p.y,at0-.14,at0+.27)) }
   const flow:Weights=p=>[bone.head,bone.tail,T.MathUtils.smoothstep(at0-p.y,.02,.34)*.8]
   const lock=(points:T.Vector3[],width:number,thick=width*.5,tip=0,skinned:number|Weights=bone.head,paint:typeof color|T.ColorRepresentation=color)=>
-    s.add(strand(points,width,thick,tip),{color:paint,at,skin:skinned,data:[.7,0]})
+    s.add(strand(points,width*1.10,thick*1.18,tip),{color:paint,at,skin:skinned,data:[.7,0]})
   /** Shell over the scalp. `edge` gives the lowest covered height for a direction around the head. */
   const shell=(edge:(front:number,x:number)=>number,thick:number,paint=color,ink=.7)=>{
     s.add(bend(new T.SphereGeometry(1,40,28),p=>{
       const low=edge(p.z,Math.abs(p.x)),cover=T.MathUtils.smoothstep(p.y,low-.045,low+.045)
-      const grow=T.MathUtils.lerp(.88,1+thick,cover)
+      const grow=T.MathUtils.lerp(.88,1+thick*1.22,cover)
       skullShape(p,Math.min(1,look.jaw)).multiplyScalar(grow)
     }),{color:paint,at,skin:bone.head,data:[ink,0]})
   }
   const dot=(p:T.Vector3,r:number,ry=r,rz=r,skinned:number|Weights=bone.head,paint:typeof color|T.ColorRepresentation=color)=>
     s.add(small,{color:paint,skin:skinned,data:[.6,0],at:at.clone().multiply(place(p.x,p.y,p.z,r,ry,rz))})
   /** Clipped sides that blend into the skin, under a fuller top. */
-  const fade=(front:number,nape:number,from:number,to:number)=>shell(line(front,nape),.022,(p,out)=>{
+  const fade=(front:number,nape:number,from:number,to:number)=>shell(line(front,nape),.004,(p,out)=>{
     color(p,out)
     out.lerp(skin,(1-T.MathUtils.smoothstep((p.y-at0)/skull.y,from,to))*.72)
   },.4)
@@ -307,12 +307,12 @@ function addExtras(s:Sculpt,look:CharacterLook,at:T.Matrix4) {
 
 /** Palm, four jointed fingers and a thumb. Fingers hang along -Y, the palm faces the body, the thumb points to +Z. */
 function addHand(s:Sculpt,side:number,x:number,wrist:number,fore:number,shape:Hand,look:CharacterLook) {
-  const keeper=look.keeper,k=keeper?1.34:1.12,glove=look.glove??0xe9eef2
+  const keeper=look.keeper,k=keeper?1.62:1.46,glove=look.glove??0xe9eef2
   const tone=keeper?glove:look.skin,dark=keeper?look.accent??0x2f3038:look.skin
   const at=place(x,wrist,.004,k)
   // Local x points to the palm side.
   const palm=-side,skin=fore
-  s.add(ball,{color:tone,skin,data:[.8,0],at:at.clone().multiply(place(0,-.040,0,.024,.046,.042))})
+  s.add(ball,{color:tone,skin,data:[.8,0],at:at.clone().multiply(place(0,-.040,0,.032,.049,.044))})
   const curled=shape==='fist'||shape==='thumb'
   for (let i=0;i<4;i++) {
     const spread=shape==='open'?1.35:1,z=(.030-i*.0205),length=[.052,.060,.055,.043][i]
@@ -320,13 +320,13 @@ function addHand(s:Sculpt,side:number,x:number,wrist:number,fore:number,shape:Ha
     const points=curled
       ?[v(-palm*.006,-.066,z),v(palm*.006,-.096,z),v(palm*.034,-.090,z),v(palm*.036,-.062,z)]
       :[v(0,-.064,z),v(palm*.004,-.068-length*.5,z*spread+fan),v(palm*(shape==='open'?.006:.020),-.068-length,z*spread+fan*1.8)]
-    s.add(tube(points,curled?[.0125,.0135,.0125,.010]:[.0128,.0124,.0098],7),{color:keeper&&i%2===1?dark:tone,skin,at,data:[.6,0]})
+    s.add(tube(points,curled?[.0140,.0152,.0145,.0120]:[.0142,.0145,.0128],7),{color:keeper&&i%2===1?dark:tone,skin,at,data:[.6,0]})
   }
   const thumb=shape==='thumb'?[v(palm*.006,-.030,.030),v(palm*.012,-.046,.062),v(palm*.010,-.044,.104)]
     :shape==='fist'?[v(palm*.010,-.026,.032),v(palm*.032,-.056,.040),v(palm*.044,-.078,.016)]
     :shape==='open'?[v(palm*.004,-.018,.028),v(palm*.010,-.040,.062),v(palm*.010,-.056,.090)]
     :[v(palm*.006,-.018,.030),v(palm*.016,-.046,.052),v(palm*.022,-.076,.054)]
-  s.add(tube(thumb,[.0160,.0150,.0118],7),{color:tone,skin,at,data:[.6,0]})
+  s.add(tube(thumb,[.0185,.0180,.0152],7),{color:tone,skin,at,data:[.6,0]})
   if (keeper) s.add(loft([{y:.004,rx:.032,rz:.036},{y:.010,rx:.037,rz:.041},{y:.046,rx:.040,rz:.044},{y:.050,rx:.034,rz:.038}],14),{color:dark,skin,at:place(x,wrist-.012,.002),data:[.7,0]})
 }
 
@@ -334,12 +334,12 @@ function addHand(s:Sculpt,side:number,x:number,wrist:number,fore:number,shape:Ha
 function addBoot(s:Sculpt,look:CharacterLook,x:number,y:number,foot:number) {
   const last=(grow:number,floor:number,ceiling:number)=>bend(new T.SphereGeometry(1,22,14),p=>{
     const wideness=.064*(1-.20*T.MathUtils.smoothstep(-p.z,0,1)+.05*T.MathUtils.smoothstep(p.z,.1,.6))
-    const tall=.104*(1-.48*T.MathUtils.smoothstep(p.z,-.25,.85))
+    const tall=.122*(1-.48*T.MathUtils.smoothstep(p.z,-.25,.85))
     p.set(p.x*wideness*grow,T.MathUtils.clamp(-.026+p.y*tall,floor,ceiling),.056+p.z*.152*grow)
   })
-  const mark=look.shoeMark??0xfff8ea,at=place(x,y,0),on=(...a:Parameters<typeof place>)=>at.clone().multiply(place(...a))
-  s.add(last(1,-.060,.060),{at,skin:foot,group:surface.boots,data:[.9,0]})
-  s.add(last(1.05,-.076,-.056),{at,skin:foot,color:0xfff6e4,data:[.9,0]})
+  const mark=look.shoeMark??0xfff8ea,at=place(x,y,0,1.26,1,1.15),on=(...a:Parameters<typeof place>)=>at.clone().multiply(place(...a))
+  s.add(last(1,-.054,.072),{at,skin:foot,group:surface.boots,data:[.9,0]})
+  s.add(last(1.07,-.082,-.044),{at,skin:foot,color:0xfff6e4,data:[.9,0]})
   s.add(new T.TorusGeometry(.046,.013,8,20),{at:on(0,.044,-.010,1,1.10,1,Math.PI/2-.12),skin:foot,color:mark,data:[.5,0]})
   s.add(ball,{at:on(0,.030,.062,.026,.014,.050,.44),skin:foot,color:mark})
   for (let i=0;i<4;i++) s.add(small,{color:0xfffdf6,skin:foot,at:on(0,.050-i*.0135,.044+i*.024,.031,.0060,.0065,.44)})
@@ -357,14 +357,14 @@ export function buildCharacter(look:CharacterLook) {
   const lift=place(0,hips,0),chestY=hips+chest
   const has=(extra:Extra)=>look.extras.includes(extra)
   const shade=(hex:number,k:number)=>new T.Color(hex).multiplyScalar(k)
-  const wide=look.build,limb=.40+wide*.60
+  const wide=.10+look.build*.97,limb=(.40+look.build*.60)*1.20
   const fit=(rings:Ring[],k:number)=>rings.map(ring=>({...ring,rx:ring.rx*k,rz:ring.rz*k}))
   const flesh=new T.Color(look.skin)
 
   // Football shirt: square shoulders, a light waist and a loose hem.
   const spine:Weights=p=>[bone.hips,bone.chest,T.MathUtils.smoothstep(p.y,hips+.00,hips+.22)]
   s.add(loft(fit([
-    {y:-.186,rx:.190,rz:.146},{y:-.183,rx:.232,rz:.184},{y:-.11,rx:.214,rz:.168},{y:.00,rx:.192,rz:.148,z:.004},{y:.10,rx:.179,rz:.134,z:.006},
+    {y:-.196,rx:.200,rz:.160},{y:-.192,rx:.252,rz:.206},{y:-.11,rx:.236,rz:.186},{y:.00,rx:.206,rz:.160,z:.004},{y:.10,rx:.179,rz:.134,z:.006},
     {y:.20,rx:.182,rz:.134,z:.008},{y:.30,rx:.190,rz:.132,z:.006},{y:.365,rx:.188,rz:.122,z:.002},{y:.415,rx:.168,rz:.106},{y:.448,rx:.132,rz:.090},
     {y:.472,rx:.092,rz:.076},{y:.484,rx:.066,rz:.064},
   ],wide),30),{at:lift,skin:spine,group:surface.cloth,data:[1,0],uv:[0,.25,1,1]})
@@ -372,7 +372,7 @@ export function buildCharacter(look:CharacterLook) {
   if (has('collar')) {
     for (const side of [-1,1]) s.add(tube([v(side*.010,hips+.415,.118),v(side*.054,hips+.462,.098),v(side*.082,hips+.494,.030),v(side*.062,hips+.500,-.040)],[.012,.034,.030,.020],8,.36),{color:cream,skin:bone.chest,data:[.7,0]})
     // Shirt tail below the vest.
-    s.add(loft(fit([{y:-.226,rx:.184,rz:.140},{y:-.222,rx:.221,rz:.173},{y:-.16,rx:.210,rz:.162}],wide),26),{color:cream,at:lift,skin:bone.hips,data:[.8,0]})
+    s.add(loft(fit([{y:-.234,rx:.200,rz:.160},{y:-.230,rx:.244,rz:.198},{y:-.16,rx:.232,rz:.182}],wide),26),{color:cream,at:lift,skin:bone.hips,data:[.8,0]})
   }
   s.add(loft([{y:.42,rx:.056,rz:.056},{y:.50,rx:.050,rz:.052,z:.003},{y:.60,rx:.052,rz:.054,z:.004}],16),
     {color:flesh.clone().multiply(new T.Color(0xe2a596)),at:lift,skin:p=>[bone.chest,bone.head,T.MathUtils.smoothstep(p.y,hips+.47,hips+.55)]})
@@ -381,9 +381,9 @@ export function buildCharacter(look:CharacterLook) {
   if (has('sash')) {
     // Tracksuit top knotted round the waist.
     const cloth=0xf8f1df,fold=0xdccfb0,y=hips-.128
-    s.add(bend(new T.TorusGeometry(1,.16,10,34).rotateX(Math.PI/2),p=>p.set(p.x*.196*wide,p.y*.25,p.z*.158*wide)),{color:cloth,skin:bone.hips,data:[.8,0],at:place(0,y,.002,1,1,1,.05)})
-    s.add(ball,{color:fold,skin:bone.hips,data:[.8,0],at:place(.03,y,.176*wide,.036,.034,.028)})
-    for (const side of [-1,1]) s.add(strand([v(.03,y-hips,.180*wide),v(.03+side*.045,y-hips-.075,.196*wide),v(.03+side*.066,y-hips-.200,.190*wide)],.034,.012,.6),{color:cloth,at:lift,skin:bone.hips,data:[.8,0]})
+    s.add(bend(new T.TorusGeometry(1,.16,10,34).rotateX(Math.PI/2),p=>p.set(p.x*.226*wide,p.y*.25,p.z*.186*wide)),{color:cloth,skin:bone.hips,data:[.8,0],at:place(0,y,.002,1,1,1,.05)})
+    s.add(ball,{color:fold,skin:bone.hips,data:[.8,0],at:place(.03,y,.210*wide,.036,.034,.028)})
+    for (const side of [-1,1]) s.add(strand([v(.03,y-hips,.214*wide),v(.03+side*.045,y-hips-.075,.230*wide),v(.03+side*.066,y-hips-.185,.216*wide)],.034,.012,.6),{color:cloth,at:lift,skin:bone.hips,data:[.8,0]})
   }
 
   for (const side of [-1,1]) {
@@ -395,26 +395,26 @@ export function buildCharacter(look:CharacterLook) {
     const thighBlend:Weights=p=>[bone.hips,leg,T.MathUtils.smoothstep(-p.y,-hipY-.03,-hipY+.12)]
     const cloth=new T.Color(look.shorts),fold=shade(look.shorts,.78),stripe=new T.Color(look.stripe??look.shorts)
     s.add(loft(fit([
-      {y:hipY+.03,rx:.056,rz:.082},{y:hipY-.06,rx:.070,rz:.100},{y:hipY-.15,rx:.084,rz:.114},{y:hipY-.20,rx:.097,rz:.126},
-      {y:hipY-.30,rx:.108,rz:.134},{y:hipY-.350,rx:.111,rz:.137},{y:hipY-.353,rx:.086,rz:.108},
+      {y:hipY+.02,rx:.052,rz:.074},{y:hipY-.05,rx:.064,rz:.090},{y:hipY-.13,rx:.080,rz:.106},{y:hipY-.18,rx:.097,rz:.122},
+      {y:hipY-.27,rx:.105,rz:.127},{y:hipY-.314,rx:.108,rz:.130},{y:hipY-.318,rx:.084,rz:.102},
     ],limb),24),{at,skin:thighBlend,data:[1,0],color:(p,out)=>{
       out.copy(cloth).lerp(fold,T.MathUtils.smoothstep(-(p.x-x)*side,.02,.09)*.8)
       if (look.stripe!==undefined && (p.x-x)*side>.045 && Math.abs(p.z)<.036) out.copy(stripe)
     }})
-    s.add(loft(fit([{y:hipY-.332,rx:.1125,rz:.1385},{y:hipY-.326,rx:.1125,rz:.1385}],limb),24),{at,skin:leg,color:fold})
+    s.add(loft(fit([{y:hipY-.306,rx:.1115,rz:.1335},{y:hipY-.284,rx:.1100,rz:.1320}],limb),24),{at,skin:leg,color:fold})
     const legBlend:Weights=p=>[leg,shin,T.MathUtils.smoothstep(-p.y,-kneeY-.06,-kneeY+.06)]
     const kneeTone=flesh.clone().multiply(new T.Color(0xf6cabc))
     s.add(loft(fit([
-      {y:hipY-.16,rx:.070,rz:.078},{y:hipY-.30,rx:.065,rz:.072},{y:kneeY+.06,rx:.056,rz:.061},{y:kneeY+.01,rx:.057,rz:.065,z:.005},
+      {y:hipY-.16,rx:.070,rz:.078},{y:hipY-.28,rx:.065,rz:.072},{y:kneeY+.06,rx:.056,rz:.061},{y:kneeY+.01,rx:.057,rz:.065,z:.005},
       {y:kneeY-.05,rx:.052,rz:.058,z:.002},{y:kneeY-.13,rx:.056,rz:.064,z:-.009},{y:kneeY-.24,rx:.049,rz:.055,z:-.007},{y:ankleY+.09,rx:.040,rz:.044,z:-.003},{y:ankleY+.02,rx:.038,rz:.042},
     ],limb),16),{at,skin:legBlend,data:[.9,0],color:(p,out)=>{ out.lerpColors(flesh,kneeTone,Math.exp(-((p.y-kneeY+.01)**2)*700)*Number(p.z>0)) }})
     if (has('kneepads')) {
-      const padBlend:Weights=p=>[leg,shin,T.MathUtils.smoothstep(-p.y,-kneeY-.05,-kneeY+.05)]
-      s.add(loft(fit([{y:kneeY-.086,rx:.056,rz:.064},{y:kneeY-.080,rx:.065,rz:.073},{y:kneeY+.080,rx:.069,rz:.078},{y:kneeY+.086,rx:.060,rz:.068}],limb),18),{at,skin:padBlend,data:[.9,0],color:0x33343c})
-      s.add(ball,{at:place(x,kneeY,.052*limb,.046*limb,.056,.038),skin:padBlend,data:[.5,0],color:0x4a4c56})
+      const padBlend=legBlend
+      s.add(loft(fit([{y:kneeY-.086,rx:.058,rz:.066},{y:kneeY-.080,rx:.067,rz:.076},{y:kneeY-.050,rx:.068,rz:.078},{y:kneeY-.020,rx:.069,rz:.080},{y:kneeY+.010,rx:.070,rz:.082},{y:kneeY+.040,rx:.070,rz:.081},{y:kneeY+.080,rx:.070,rz:.080},{y:kneeY+.086,rx:.060,rz:.068}],limb),18),{at,skin:padBlend,data:[.9,0],color:0x33343c})
+      s.add(ball,{at:place(x,kneeY+.012,.056*limb,.046*limb,.056,.042),skin:padBlend,data:[.5,0],color:0x4a4c56})
     }
     // Football sock with two bands under the turn-over.
-    const {rise}=look.sock,top=ankleY+rise,sockTone=new T.Color(look.sock.color),bandTone=new T.Color(look.sock.band)
+    const {rise}=look.sock,top=ankleY+rise*.88,sockTone=new T.Color(look.sock.color),bandTone=new T.Color(look.sock.band)
     const calf=(y:number)=>T.MathUtils.lerp(.043,.060,T.MathUtils.smoothstep(y,ankleY+.05,ankleY+.27))
     const sock:Ring[]=[{y:ankleY-.01,rx:.044,rz:.050},{y:ankleY+.045,rx:.043,rz:.048}]
     const bands=[top-.074,top-.052,top-.040,top-.018]
@@ -451,7 +451,7 @@ export function buildCharacter(look:CharacterLook) {
     }
   }
 
-  const headAt=place(0,chestY+neck+headLift,.012)
+  const headAt=place(0,chestY+neck+headLift,.012,headSize)
   addFace(s,look,headAt)
   addHair(s,look,headAt)
   addExtras(s,look,headAt)

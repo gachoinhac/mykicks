@@ -550,7 +550,8 @@ function recordResult() {
   saveProfile(profile);refreshCareer()
 }
 function frame(now:number) {
-  const elapsed=Math.min(.1,(now-previous)/1000)
+  // The first frame can carry a time from before this module loaded, and springs blow up on negative steps.
+  const elapsed=Math.min(.1,Math.max(0,(now-previous)/1000))
   previous=now
   remainder+=elapsed
   while (remainder>=1/hz) {once();remainder-=1/hz}

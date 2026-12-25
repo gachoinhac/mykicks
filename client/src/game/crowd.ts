@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {folk,folkGeometry,type Folk,type FolkId,type Pose} from '../assets/characters/folk'
 import {Sculpt,seeded,tube,v} from './sculpt'
-import {rimToon} from './vfx'
+import {contactShadows,matte,rimToon} from './vfx'
 
 /** Shared by all spectators: the clock, how loud the crowd is, and which team they cheer. */
 export const crowdMood={uTime:{value:0},uExcite:{value:0},uSide:{value:0}}
@@ -28,7 +28,7 @@ const headGlsl=`
   }`
 
 function crowdMaterial(person:Folk,shoulder:number,pose:Pose) {
-  const material=rimToon({vertexColors:true}),kid=person.id==='boy'||person.id==='girl'
+  const material=matte({vertexColors:true}),kid=person.id==='boy'||person.id==='girl'
   const base=material.onBeforeCompile
   material.onBeforeCompile=(shader,renderer)=>{
     base.call(material,shader,renderer)
@@ -69,6 +69,15 @@ export function addSpectators(group:T.Group,seats:Seat[],fine:boolean,shadow=fin
     while (!seat.who && cast.slice(-2).some(({id})=>id===visitors[pick%visitors.length])) pick++
     cast.push({seat,id:seat.who??visitors[pick%visitors.length]})
   })
+  const standing=cast.filter(({seat})=>!seat.seated || seat.y<.05),contact=contactShadows(standing.length),patch=new T.Object3D()
+  standing.forEach(({seat,id},i)=>{
+    const size=id==='puppy'?.70:seat.seated?1.25:id==='boy'||id==='girl'?.70:.92
+    patch.position.set(seat.x,Math.max(0,seat.y)+.030,seat.z+(seat.seated?.12:.02))
+    patch.scale.set(size,1,size*.86)
+    patch.updateMatrix()
+    contact.setMatrixAt(i,patch.matrix)
+  })
+  if (standing.length) group.add(contact)
   for (const person of folk) for (const pose of ['sit','ground','stand'] as Pose[]) {
     const own=cast.filter(({seat,id})=>id===person.id && pose===(!seat.seated||id==='puppy'?'stand':seat.y<.05?'ground':'sit'))
     if (!own.length) continue

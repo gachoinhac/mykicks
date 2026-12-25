@@ -2,7 +2,7 @@ import * as T from 'three'
 import {formats,type Pitch} from '../../../shared/formats'
 import type {Ball,Match} from '../../../shared/types'
 import {Sculpt,tube,v} from './sculpt'
-import {rimToon} from './vfx'
+import {rimToon,underfoot} from './vfx'
 
 /** Classic 32-panel ball, painted from the true truncated-icosahedron layout. */
 function ballTexture() {
@@ -214,7 +214,7 @@ export class FormationBoard {
       const map=new T.CanvasTexture(canvas)
       map.colorSpace=T.SRGBColorSpace
       map.anisotropy=4
-      const disc=new T.Mesh(plane,new T.MeshBasicMaterial({map,transparent:true,depthWrite:false,depthTest:false,toneMapped:false}))
+      const disc=new T.Mesh(plane,new T.MeshBasicMaterial({map,...underfoot,depthWrite:false,depthTest:false,toneMapped:false}))
       disc.rotation.x=-Math.PI/2
       disc.scale.setScalar(2.1)
       disc.renderOrder=1
@@ -222,7 +222,7 @@ export class FormationBoard {
       this.group.add(disc)
     }
     const link=(a:number,b:number,team:number)=>{
-      const mesh=new T.Mesh(plane,new T.MeshBasicMaterial({color:0xfff8e2,transparent:true,depthWrite:false,depthTest:false,toneMapped:false}))
+      const mesh=new T.Mesh(plane,new T.MeshBasicMaterial({color:0xfff8e2,...underfoot,depthWrite:false,depthTest:false,toneMapped:false}))
       mesh.renderOrder=1
       this.links.push({mesh,a,b})
       this.group.add(mesh)

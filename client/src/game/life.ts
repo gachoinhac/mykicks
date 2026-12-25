@@ -5,7 +5,7 @@ import {folk,folkGeometry,type Folk,type FolkId} from '../assets/characters/folk
 import {vehicle,vehicleHalf,type VehicleId} from '../assets/venues/vehicles'
 import {climate} from './nature'
 import {seeded} from './sculpt'
-import {rimToon} from './vfx'
+import {contactShadows,matte,rimToon} from './vfx'
 
 /** Passers-by, dealt out in turn. */
 const passers:FolkId[]=['dad','mum','boy','cyclist','girl','grandpa','mum','dad','grandma']
@@ -67,7 +67,7 @@ function walkerMaterials(person:Folk,places:T.Vector4[],gaits:T.Vector4[]) {
     material.customProgramCacheKey=()=>(shaded?'walker-':'walker-shadow-')+person.id
     return material
   }
-  return {look:patch(rimToon({vertexColors:true}),true),shadow:patch(new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking}),false)}
+  return {look:patch(matte({vertexColors:true}),true),shadow:patch(new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking}),false)}
 }
 
 interface Walker {x:number;z:number;lane:number;dir:1|-1;speed:number;pace:number;phase:number;turn:number;cheer:number;watch:number;delay:number;seed:number;crossing?:number}
@@ -95,6 +95,8 @@ const paints:(number|undefined)[]=[undefined,0x5fb4b0,undefined,undefined,0xe257
 export class StreetLife {
   readonly group=new T.Group()
   private walkers:Walker[]=[]
+  private contact?:T.InstancedMesh
+  private patch=new T.Matrix4()
   private places=Array.from({length:crowdSize},()=>new T.Vector4(0,999,0,1))
   private gaits=Array.from({length:crowdSize},()=>new T.Vector4())
   private flock={value:new T.Vector3()}
@@ -131,6 +133,8 @@ export class StreetLife {
   private layout:Layout
 
   private buildWalkers(fine:boolean) {
+    this.contact=contactShadows(this.walkers.length)
+    this.group.add(this.contact)
     const still=new T.Matrix4(),tint=new T.Color(),stature=this.walkers.map((_,i)=>passers[i%passers.length])
     for (const person of folk) {
       const own=stature.flatMap((id,i)=>id===person.id?[i]:[])
@@ -277,7 +281,9 @@ export class StreetLife {
       w.cheer=T.MathUtils.damp(w.cheer,w.watch>0&&excitement>.72&&w.seed>.18?1:0,6,dt)
       this.places[i].set(w.x,w.z,w.turn,.97+w.seed*.10)
       this.gaits[i].set(w.phase,Math.min(1,w.pace),w.cheer,w.seed)
+      this.contact?.setMatrixAt(i,this.patch.makeScale(.92,1,.80).setPosition(w.x,.030,w.z))
     })
+    if (this.contact) this.contact.instanceMatrix.needsUpdate=true
   }
 
   private moveTraffic(dt:number) {

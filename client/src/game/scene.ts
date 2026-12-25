@@ -14,7 +14,7 @@ import type {ReplayCameraShot} from './goalReplay'
 import {BallCamera,type CameraMode} from './camera'
 import {DashGhosts} from './ghosts'
 import {PlayerRig} from './rig'
-import {Effects,ink,inkSkin} from './vfx'
+import {Effects,ink} from './vfx'
 import './pitch.css'
 
 export type Venue = 'park'|'street'|'waterfront'
@@ -157,7 +157,7 @@ function disposeTree(root:T.Object3D) {
   })
   for (const g of geometries) g.dispose()
   for (const m of materials) {
-    if (m===ink || m===inkSkin) continue
+    if (m===ink) continue
     if ('map' in m && m.map instanceof T.Texture) m.map.dispose()
     m.dispose()
   }

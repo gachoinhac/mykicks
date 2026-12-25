@@ -80,11 +80,11 @@ export function paintJersey(texture:T.CanvasTexture,design:JerseyDesign) {
     g.fill()
     g.restore()
   }
-  // A few brush lines at the waist and armpits, like inked cloth.
-  g.strokeStyle='rgba(18,28,48,.40)'
+  // Soft creases at the waist and armpits.
+  g.strokeStyle='rgba(18,28,48,.13)'
   g.lineCap='round'
   for (const center of [128,384]) for (const side of [-1,1]) for (const [x,y,dx,dy,w] of [[92,72,-26,16,3],[96,90,-18,16,2.4],[84,150,-30,-9,3],[78,164,-20,-3,2.2]]) {
-    g.lineWidth=w
+    g.lineWidth=w*2.4
     g.beginPath()
     g.moveTo(center+side*x,y)
     g.quadraticCurveTo(center+side*(x+dx*.5),y+dy*.2,center+side*(x+dx),y+dy)

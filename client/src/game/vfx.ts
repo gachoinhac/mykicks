@@ -4,10 +4,6 @@ import type { Match } from '../../../shared/types'
 const ramp = new T.DataTexture(new Uint8Array([92, 118, 238, 255]), 4, 1, T.RedFormat)
 ramp.minFilter = ramp.magFilter = T.NearestFilter
 ramp.needsUpdate = true
-/** Shallower shade for faces, where a hard terminator would cut through the drawing. */
-export const softRamp = new T.DataTexture(new Uint8Array([176, 190, 244, 255]), 4, 1, T.RedFormat)
-softRamp.minFilter = softRamp.magFilter = T.LinearFilter
-softRamp.needsUpdate = true
 export const ink = new T.MeshBasicMaterial({color:0x152628,side:T.BackSide})
 export function toon(color:T.ColorRepresentation) {
   return new T.MeshToonMaterial({color,gradientMap:ramp})
@@ -24,14 +20,67 @@ export function rimToon(options:T.MeshToonMaterialParameters) {
   material.customProgramCacheKey=()=>'rim-toon'
   return material
 }
-/** Ink line pushed along the normals. data.x scales the line per vertex, and it holds its width on screen. */
-export const inkSkin=new T.MeshBasicMaterial({color:0x14202b,side:T.BackSide})
-inkSkin.onBeforeCompile=shader=>{
-  shader.vertexShader=shader.vertexShader
-    .replace('#include <common>','#include <common>\nattribute vec2 data;')
-    .replace('#include <begin_vertex>',`
-      float inkDistance=length((modelViewMatrix*vec4(0.0,1.0,0.0,1.0)).xyz);
-      vec3 transformed=position+normal*data.x*clamp(inkDistance*0.00118,0.0048,0.030);`)
+/**
+ * Matte miniature look shared by every person and animal: rough paint, warm where the sun lands, cool in the shade.
+ * `facet` is how much of the flat triangle shows through the smooth surface.
+ */
+export function matte(options:T.MeshStandardMaterialParameters,facet=.24) {
+  const material=new T.MeshStandardMaterial({roughness:.8,metalness:0,...options})
+  material.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+        vec3 plane=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));
+        normal=normalize(mix(normal,plane,${facet.toFixed(3)}));`)
+      .replace('#include <opaque_fragment>',`
+        float paint=max(dot(diffuseColor.rgb,vec3(0.3333)),0.02);
+        float sunlit=smoothstep(0.02,0.55,dot(reflectedLight.directDiffuse,vec3(0.3333))/paint);
+        outgoingLight+=reflectedLight.indirectDiffuse*0.50;
+        outgoingLight*=mix(vec3(0.93,0.96,1.07),vec3(1.05,1.0,0.94),sunlit);
+        #include <opaque_fragment>`)
+  }
+  material.customProgramCacheKey=()=>'matte-'+facet
+  return material
+}
+
+/**
+ * Blends with the ground during the opaque pass. Such a layer shows through grass at render order 1,
+ * and players at order 2 still stand on top of it with clean boots.
+ */
+export const underfoot={transparent:false,blending:T.CustomBlending,blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor} as const
+const blob=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2)
+const blobLook=new T.ShaderMaterial({
+  transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,
+  vertexShader:`varying vec2 at;
+    void main() {
+      at=uv*2.0-1.0;
+      vec4 p=vec4(position,1.0);
+      #ifdef USE_INSTANCING
+        p=instanceMatrix*p;
+      #endif
+      gl_Position=projectionMatrix*modelViewMatrix*p;
+    }`,
+  fragmentShader:`varying vec2 at;
+    void main() {
+      float near=1.0-smoothstep(0.0,1.0,length(at));
+      gl_FragColor=vec4(0.03,0.06,0.09,near*near*0.62);
+    }`,
+})
+/** Soft dark patches where figures meet the ground. Lay one out with a flat scale in x and z. */
+export function contactShadows(count:number) {
+  const mesh=new T.InstancedMesh(blob,blobLook,count)
+  mesh.renderOrder=1
+  mesh.frustumCulled=false
+  return mesh
+}
+const footLook=blobLook.clone()
+footLook.setValues({...underfoot,depthTest:false})
+/** For players, who run through tall grass. Draw them at render order 2. */
+export function contactShadow(size:number) {
+  const mesh=new T.Mesh(blob,footLook)
+  mesh.scale.set(size,1,size*.86)
+  mesh.position.y=.026
+  mesh.renderOrder=1.5
+  return mesh
 }
 export function outlined(geometry:T.BufferGeometry, material:T.Material, width=.045) {
   const mesh = new T.Mesh(geometry,material)

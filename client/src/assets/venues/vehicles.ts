@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {rimToon} from '../../game/vfx'
+import {matte,rimToon} from '../../game/vfx'
 import {place,Sculpt,tube,v} from '../../game/sculpt'
 import {addFigure,type FolkId} from '../characters/folk'
 import {bent,bicycle,kit,type Kit} from './props'
@@ -308,7 +308,7 @@ export function vehicle(id:VehicleId,color=paint[id],who=0,fine=true) {
     const rider=[{id:'cyclist',shirt:0xeee2c8,skin:0xe9ae7f},{id:'mum',shirt:0xf2c6b8,skin:0xf6c89f},{id:'boy',shirt:0xe8713a,skin:0xb97a50}][who%3] as {id:FolkId;shirt:number;skin:number}
     addFigure(s,rider.id==='boy'?'dad':rider.id,'cycle',place(0,.905,-.25),rider,fine)
   }
-  const mesh=s.mesh(rimToon({vertexColors:true}))
+  const mesh=s.mesh(id==='scooter'||id==='bicycle'?matte({vertexColors:true}):rimToon({vertexColors:true}))
   mesh.name=id
   return mesh
 }

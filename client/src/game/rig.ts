@@ -6,7 +6,7 @@ import {faceTexture} from '../assets/characters/faces'
 import {classmate,type Stance} from '../assets/characters/roster'
 import {bone,buildCharacter,joints,sole} from '../assets/characters/character'
 import {jerseyTexture,paintJersey,type JerseyDesign} from '../assets/characters/jersey'
-import {inkSkin,rimToon,softRamp} from './vfx'
+import {contactShadow,matte} from './vfx'
 
 export const contactFrame=contactTick
 type BicyclePose = {
@@ -74,7 +74,7 @@ function kitColors(team:0|1) {
   return characterKits[team].jersey
 }
 
-const skinMaterial=()=>rimToon({vertexColors:true})
+const skinMaterial=()=>matte({vertexColors:true})
 const targetDirection=new T.Vector3()
 const reachTo=new T.Vector3(),bendTo=new T.Vector3(),axisX=new T.Vector3(),axisY=new T.Vector3(),axisZ=new T.Vector3(),basis=new T.Matrix4()
 
@@ -88,7 +88,8 @@ export class PlayerRig {
   get modelled() { return Boolean(this.model) }
   private design:JerseyDesign
   private jersey:T.CanvasTexture
-  private boots=rimToon({})
+  private boots=matte({})
+  private contact=contactShadow(1.05)
   private bootTone:number
   private phase=0
   private idlePhase=0
@@ -128,33 +129,28 @@ export class PlayerRig {
       :{...friend,seed:player.id,keeper:this.keeper,referee}
     const geometry=buildCharacter(look)
     const {skin,hair,iris,mood,brow}=look
-    const face=rimToon({map:faceTexture({skin,hair,iris,mood,brow,lashes:!referee&&Boolean(friend.lashes),freckles:!referee&&friend.extras.includes('freckles'),plaster:!referee&&friend.extras.includes('plaster')}),gradientMap:softRamp})
+    const face=matte({map:faceTexture({skin,hair,iris,mood,brow,lashes:!referee&&Boolean(friend.lashes),freckles:!referee&&friend.extras.includes('freckles'),plaster:!referee&&friend.extras.includes('plaster')})},0)
     this.stance=friend.stance
     this.hairSwing=friend.style==='waves'?.8:.42
     this.buildSkeleton()
     this.skeleton=new T.Skeleton(this.bones)
-    const cloth=rimToon({map:this.jersey})
+    const cloth=matte({map:this.jersey})
     this.mesh=new T.SkinnedMesh(geometry,[skinMaterial(),cloth,this.boots,face])
-    const outline=new T.SkinnedMesh(geometry,Array(4).fill(inkSkin) as T.Material[])
-    for (const mesh of [this.mesh,outline]) {
-      mesh.boundingSphere=new T.Sphere(new T.Vector3(0,1.1,0),1.9)
-      this.body.add(mesh)
-    }
+    this.mesh.boundingSphere=new T.Sphere(new T.Vector3(0,1.1,0),1.9)
+    this.body.add(this.mesh)
     this.mesh.castShadow=true
+    this.mesh.renderOrder=2
     this.mesh.receiveShadow=true
     this.body.add(this.bones[bone.hips])
-    this.root.add(this.body)
+    this.root.add(this.body,this.contact)
     this.root.updateMatrixWorld(true)
     this.skeleton.calculateInverses()
     this.mesh.bind(this.skeleton,new T.Matrix4())
-    outline.bind(this.skeleton,new T.Matrix4())
     // Height comes after binding, otherwise the bind pose would cancel it out.
     this.root.scale.setScalar(look.height)
-    this.outline=outline
     liveRigs.add(this)
     this.applyCosmetic()
   }
-  private outline:T.SkinnedMesh
 
   private buildSkeleton() {
     const add=(id:number,parent:number|undefined,x:number,y:number,z=0)=>{
@@ -199,7 +195,7 @@ export class PlayerRig {
   setModel(model:T.Object3D) {
     this.model=model
     this.body.add(model)
-    this.mesh.visible=this.outline.visible=false
+    this.mesh.visible=false
   }
 
   /** Puts a hand at a point in chest space. `pole` is where the elbow points, `roll` turns the palm. */
@@ -218,6 +214,12 @@ export class PlayerRig {
     arm.setRotationFromMatrix(basis.makeBasis(axisX,axisY,axisZ))
     const inner=(upper*upper+lower*lower-length*length)/(2*upper*lower)
     elbow.rotation.set(-(Math.PI-Math.acos(T.MathUtils.clamp(inner,-1,1))),roll,0)
+  }
+
+  /** The patch on the ground shrinks as the feet leave it. */
+  private settleContact(height:number) {
+    const size=1.05*(1-.45*Math.min(1,height))
+    this.contact.scale.set(size,1,size*.86)
   }
 
   /** Lowest point of a boot in body space, before the pelvis lift. */
@@ -297,9 +299,10 @@ export class PlayerRig {
       const landing=T.MathUtils.smoothstep(pose.frame,18,22)
       const grounded=Math.max(planting,landing)
       // Short and tall students must all meet the ball at the same height.
-      const rise=pose.lift+airborne*(1/this.root.scale.y-1)*2
+      const rise=pose.lift+airborne*((1/this.root.scale.y-1)*2+.17)
       this.body.position.y=rise
       if (!this.model && grounded>0) this.body.position.y=T.MathUtils.lerp(rise,.015-this.lowestSole(),grounded)
+      this.settleContact(airborne)
       if (this.model) this.model.rotation.x=pose.torso
       return
     }
@@ -426,9 +429,9 @@ export class PlayerRig {
       const b=breathing*.006
       const both=(x:number,y:number,z:number,pole:readonly [number,number,number],roll=0)=>{ this.hold(-1,-x,y,z,[-pole[0],pole[1],pole[2]],-roll);this.hold(1,x,y,z,pole,roll) }
       if (this.stance==='crossed') {
-        this.hold(-1,.060,.120+b,.205,[-1,-.75,.05],.5)
-        this.hold(1,-.060,.150+b,.250,[1,-.75,.05],-.5)
-      } else if (this.stance==='hips') both(.250,-.055+b,.050,[1,.1,-.35],.6)
+        this.hold(-1,.060,.120+b,.228,[-1,-.75,.05],.5)
+        this.hold(1,-.060,.155+b,.285,[1,-.75,.05],-.5)
+      } else if (this.stance==='hips') both(.268,-.055+b,.050,[1,.1,-.35],.6)
       else if (this.stance==='ball') {
         this.hold(-1,-.315,.215+b,.215,[-1,-1,.1])
         this.hold(1,.250,-.045+b,.060,[1,.1,-.35],.6)
@@ -456,6 +459,7 @@ export class PlayerRig {
     this.lookAt(p,ball,dt,lineup||p.move==='celebrate'?0:.9)
     this.swingTail(speed,air*1.5,dt)
     this.body.position.y=this.model?air:.015+air-this.lowestSole()
+    this.settleContact(air*1.6)
     if (this.model) this.model.rotation.x=pitch
   }
 }
