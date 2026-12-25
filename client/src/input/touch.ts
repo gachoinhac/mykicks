@@ -1,9 +1,7 @@
 import { buttons, type Action, type InputState } from '../../../shared/types'
 import { clamp } from '../../../shared/physics'
-import {icon} from '../ui/icons'
+import {buttonArt,knobArt,stickArt} from './touchArt'
 import './touch.css'
-
-const football='<svg viewBox="0 0 40 40" aria-hidden="true"><path fill="#17273d" d="m20 13 7 5-2.700 8h-8.600L13 18zM20-1l7 4-7 5-7-5zM41 15l-2 9-6-5 2-8zM-1 15l2 9 6-5-2-8zM31 38l-8 2 1-7 7-3zM9 38l8 2-1-7-7-3z"/><path stroke="#17273d" stroke-width="1.800" d="M20 8v5M27 18l6-1M24.300 26l1 6M15.700 26l-1 6M13 18l-6-1"/></svg>'
 
 const actions: Action[] = ['dash','thru','chip','pass','shot']
 
@@ -26,8 +24,8 @@ export class Touch {
     this.stick.className = 'touch-stick'
     this.stick.setAttribute('aria-label','Cần điều hướng')
     this.knob.className = 'touch-knob'
-    this.knob.innerHTML = football
-    this.stick.innerHTML = icon('previous').repeat(4)
+    this.knob.innerHTML = knobArt
+    this.stick.innerHTML = stickArt
     this.stick.append(this.knob)
     const row = document.createElement('div')
     row.className = 'touch-actions'
@@ -35,7 +33,7 @@ export class Touch {
       const element = document.createElement('button')
       element.type = 'button'
       element.className = 'touch-button touch-' + action
-      element.innerHTML = icon(action)
+      element.innerHTML = buttonArt(action)
       const name = document.createElement('span')
       name.textContent = action.toUpperCase()
       element.append(name)

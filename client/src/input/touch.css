@@ -1,44 +1,34 @@
-/* Torn paper scraps, cut from the same notebook as the HUD: one big SHOT under the thumb, the other four on an arc around it. */
+/* Coloured construction paper on torn cream scraps: SHOT is a comic burst under the thumb, the other four sit on an arc around it. Art in touchArt.ts. */
 .touch-controls{position:absolute;z-index:3;display:flex;align-items:end;justify-content:space-between;pointer-events:none;
   inset:auto max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));--touch-size:56px;--line:#17273d}
 .touch-controls[hidden]{display:none}
 .touch-controls[data-side="right"]{flex-direction:row-reverse}
 .touch-stick,.touch-button{pointer-events:auto;touch-action:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 
-/* The torn edge is an SVG filter on a still layer behind each control. */
 .touch-stick,.touch-button{isolation:isolate;color:var(--line);background:none;border:0}
-.touch-stick::before,.touch-button::before{content:"";position:absolute;z-index:-1;inset:0;background:#fff6e0;filter:url(#torn-scrap) drop-shadow(0 2px 0 #17273d2e) drop-shadow(0 4px 5px #0c1c1e52);pointer-events:none}
+/* The torn edge is an SVG filter on a still layer, so a press only moves a finished picture. */
+.touch-paper,.touch-art{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.touch-paper{z-index:-1;filter:url(#torn-scrap) drop-shadow(0 2px 0 #17273d2e) drop-shadow(0 4px 5px #0c1c1e52)}
 
 .touch-stick{position:relative;display:grid;place-items:center;width:calc(min(var(--touch-size),17vw)*2.15);aspect-ratio:1;border-radius:50%}
-.touch-stick::before{border-radius:49% 51% 47% 53%/52% 48% 53% 47%}
-.touch-stick::after{content:"";position:absolute;inset:21%;border:2.5px dashed #17273d80;border-radius:50%;pointer-events:none}
-.touch-stick>.icon{position:absolute;width:15%;height:15%;stroke-width:4.600;pointer-events:none}
-.touch-stick>.icon:nth-of-type(1){top:4.500%;transform:rotate(90deg)}
-.touch-stick>.icon:nth-of-type(2){right:4.500%;transform:rotate(180deg)}
-.touch-stick>.icon:nth-of-type(3){bottom:4.500%;transform:rotate(-90deg)}
-.touch-stick>.icon:nth-of-type(4){left:4.500%}
-.touch-knob{position:relative;z-index:1;display:block;width:44%;aspect-ratio:1;border-radius:50%;border:2.5px solid var(--line);background:#fffdf3;box-shadow:0 2px 0 #17273d59;pointer-events:none;overflow:hidden}
-.touch-knob svg{display:block;width:100%;height:100%}
+.touch-knob{position:relative;z-index:1;display:block;width:42%;aspect-ratio:1;border-radius:50%;filter:drop-shadow(0 3px 0 #17273d66);pointer-events:none}
 
-.touch-actions{--s:min(var(--touch-size),17vw);position:relative;width:calc(var(--s)*2.760);height:calc(var(--s)*2.760)}
-.touch-button{--tone:#fff6e0;--size:.98;--tilt:0deg;position:absolute;right:calc(var(--s)*(.72 - var(--size)/2 + var(--dx,0)));bottom:calc(var(--s)*(.72 - var(--size)/2 + var(--dy,0)));
-  width:calc(var(--s)*var(--size));height:calc(var(--s)*var(--size));min-width:0;min-height:0;padding:0;display:grid;place-content:center;justify-items:center;gap:2px;border-radius:50%;transform:rotate(var(--tilt));
-  font:italic 900 clamp(8px,calc(var(--s)*.185),13px)/1 "Segoe UI Black","Arial Black","Roboto Black",system-ui,sans-serif;letter-spacing:-.01em;transition:transform .08s ease-out}
-.touch-button::before{border-radius:46% 54% 49% 51%/53% 47% 52% 48%}
-.touch-button .icon{width:calc(var(--s)*var(--size)*.44);height:calc(var(--s)*var(--size)*.44)}
-/* Highlighter stroke under the name, as on the player tag. */
-.touch-button span{position:relative;padding:1px 4px}
-.touch-button span::before{content:"";position:absolute;z-index:-1;inset:35% -1px -1px;background:var(--tone);border-radius:3px;transform:skewX(-14deg)}
-.touch-button::after{content:"";position:absolute;inset:-5px;border-radius:50%}
-.touch-shot{--size:1.440;--tilt:-4deg;font-size:clamp(12px,calc(var(--s)*.270),18px)}
-.touch-shot::before{background:#ffd034}
-.touch-shot{--tone:#fff6e0}
-.touch-pass{--tone:#ffd034;--dx:1.565;--dy:-.330;--tilt:5deg}
-.touch-thru{--tone:#b9e36b;--dx:1.440;--dy:.700;--tilt:-6deg}
-.touch-dash{--tone:#7fdccf;--dx:.700;--dy:1.440;--tilt:4deg}
-.touch-chip{--tone:#ffb3c4;--dx:-.330;--dy:1.570;--tilt:-5deg}
-.touch-controls[data-side="right"] .touch-button{right:auto;left:calc(var(--s)*(.72 - var(--size)/2 + var(--dx,0)))}
-.touch-button.pressed{transform:translateY(3px) rotate(var(--tilt)) scale(.93)}
-.touch-button.pressed::before{background:var(--tone)}
-.touch-shot.pressed::before{background:#ff8e5c}
+.touch-actions{--s:min(var(--touch-size),17vw);position:relative;width:calc(var(--s)*2.860);height:calc(var(--s)*2.860)}
+.touch-button{--size:1.060;--tilt:0deg;position:absolute;right:calc(var(--s)*(.76 - var(--size)/2 + var(--dx,0)));bottom:calc(var(--s)*(.76 - var(--size)/2 + var(--dy,0)));
+  width:calc(var(--s)*var(--size));height:calc(var(--s)*var(--size));min-width:0;min-height:0;padding:0;border-radius:50%;
+  font:italic 900 clamp(9px,calc(var(--s)*.190),14px)/1 "Segoe UI Black","Arial Black","Roboto Black",system-ui,sans-serif;letter-spacing:-.01em;transition:transform .08s ease-out}
+/* Name tag pasted over the lower edge. */
+.touch-button span{position:absolute;left:50%;bottom:3%;padding:.22em .50em .26em;background:#fff6e0;box-shadow:0 1.500px 0 #17273d59;clip-path:polygon(0 12%,97% 0,100% 88%,3% 100%);transform:translateX(-50%) rotate(var(--tilt))}
+.touch-button::after{content:"";position:absolute;inset:-3px;border-radius:50%}
+.touch-shot{--size:1.560;--tilt:-4deg;font-size:clamp(13px,calc(var(--s)*.290),20px)}
+.touch-shot span{background:#ffd034;bottom:7%}
+.touch-pass{--dx:1.610;--dy:-.270;--tilt:4deg}
+.touch-thru{--dx:1.440;--dy:.780;--tilt:-5deg}
+.touch-dash{--dx:.660;--dy:1.500;--tilt:4deg}
+.touch-chip{--dx:-.270;--dy:1.610;--tilt:-4deg}
+.touch-controls[data-side="right"] .touch-button{right:auto;left:calc(var(--s)*(.76 - var(--size)/2 + var(--dx,0)))}
+.touch-button.pressed{transform:translateY(3px) rotate(-5deg) scale(.9)}
+.touch-button.pressed .touch-art{transform:scale(1.12)}
+.touch-button.pressed span{background:#ffd034}
+.touch-shot.pressed span{background:#fff6e0}
 @media(prefers-reduced-motion:reduce){.touch-button{transition:none}}

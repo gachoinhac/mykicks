@@ -38,7 +38,7 @@ Bối cảnh là buổi chiều tan học: nắng vàng thấp, cỏ xanh đậm
 - `game/scenery.ts` bố trí trường học, ghế gỗ, xe đẩy quà vặt, nhà cửa và đạo cụ cho từng sân. `game/crowd.ts` vẽ khán giả bằng instancing.
 - `game/life.ts` lo xe cộ, xe đạp, người đi bộ, chim và lá rơi. Người đi bộ dừng lại xem khi trận đấu hấp dẫn. Xe nhường người qua vạch ở Sân phố. Chỉnh số lượng và làn đường trong `layoutFor`.
 - `game/matchAssets.ts` có bóng, khung thành, lưới và sơ đồ đội hình 3D. Chọn cách hiện sơ đồ trong **Điều khiển**.
-- `ui/icons.ts` là bộ biểu tượng SVG dùng chung cho nút cảm ứng, thanh công cụ và phát lại.
+- `ui/icons.ts` là bộ biểu tượng SVG dùng chung cho thanh công cụ, dải phím và phát lại. Hình trên nút cảm ứng và cần di chuyển nằm trong `input/touchArt.ts`.
 - `ui/paper.css` là giao diện giấy sổ tay, nạp sau `style.css` và `touch.css`. Màu chính nằm trong `:root` của tệp này.
 
 Thiết bị cảm ứng và máy có từ 4 luồng CPU trở xuống dùng ít cỏ và bóng đổ nhẹ hơn. Nếu tốc độ khung hình thấp, game tự giảm cỏ rồi giảm độ phân giải.
