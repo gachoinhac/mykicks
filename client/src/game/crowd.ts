@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {folk,folkGeometry,type Folk,type FolkId,type Pose} from '../assets/characters/folk'
 import {Sculpt,seeded,tube,v} from './sculpt'
-import {contactShadows,matte,rimToon} from './vfx'
+import {contactShadows,matte,rimToon,softShadow} from './vfx'
 
 /** Shared by all spectators: the clock, how loud the crowd is, and which team they cheer. */
 export const crowdMood={uTime:{value:0},uExcite:{value:0},uSide:{value:0}}
@@ -16,6 +16,7 @@ const headGlsl=`
   attribute vec3 iShirt,iSkin,iHair;
   attribute vec4 iMood;
   uniform float uTime,uExcite;
+  uniform vec4 uBuild; // half shoulder width, shoulder height, arm swing, hop
   float crowdLift() {
     float eager=smoothstep(0.25,0.75,uExcite+iMood.z*0.5-0.2);
     // A stadium wave rolls along the stand between big moments.
@@ -29,16 +30,17 @@ const headGlsl=`
 
 function crowdMaterial(person:Folk,shoulder:number,pose:Pose) {
   const material=matte({vertexColors:true}),kid=person.id==='boy'||person.id==='girl'
+  const build=new T.Vector4(person.across,shoulder,kid?.68:1,pose==='stand'?.24:.07)
   const base=material.onBeforeCompile
   material.onBeforeCompile=(shader,renderer)=>{
     base.call(material,shader,renderer)
-    Object.assign(shader.uniforms,crowdMood)
+    Object.assign(shader.uniforms,crowdMood,{uBuild:{value:build}})
     shader.vertexShader=shader.vertexShader
       .replace('#include <common>',`#include <common>\n${headGlsl}`)
       .replace('#include <beginnormal_vertex>',`
         float lift=crowdLift(),part=abs(data.y),side=sign(data.y);
         // 1 is a free arm that flies up, 3 an arm with something in it, 4 a wagging tail.
-        float swing=part==1.0?crowdAngle(lift)*side*${kid?'0.68':'1.0'}
+        float swing=part==1.0?crowdAngle(lift)*side*uBuild.z
           :part==3.0?(0.05*sin(uTime*2.1+iMood.x*9.0)+lift*(0.22+0.20*sin(uTime*8.0+iMood.x*6.283)))*side:0.0;
         if (part==1.0) swing-=0.10*side;
         mat2 armTurn=mat2(cos(swing),sin(swing),-sin(swing),cos(swing));
@@ -47,16 +49,17 @@ function crowdMaterial(person:Folk,shoulder:number,pose:Pose) {
       .replace('#include <begin_vertex>',`
         vec3 transformed=position;
         if (part==1.0||part==3.0) {
-          vec2 pivot=vec2(side*${person.across.toFixed(3)},${shoulder.toFixed(3)});
+          vec2 pivot=vec2(side*uBuild.x,uBuild.y);
           transformed.xy=pivot+armTurn*(transformed.xy-pivot);
         } else if (part==4.0) transformed.x+=sin(uTime*(9.0+lift*9.0))*0.5*(position.y-0.09);
         float hop=max(0.0,sin(uTime*(6.5+iMood.y*2.0)+iMood.x*6.283));
-        transformed.y+=hop*lift*(0.05+${pose==='stand'?'0.24':'0.07'}*smoothstep(0.3,1.0,uExcite));
+        transformed.y+=hop*lift*(0.05+uBuild.w*smoothstep(0.3,1.0,uExcite));
         transformed.x+=sin(uTime*1.7+iMood.x*6.283)*0.030*position.y;`)
       .replace('#include <color_vertex>',`#include <color_vertex>
         vColor.rgb*=data.x<0.5?iSkin:data.x<1.5?iShirt:data.x<2.5?iHair:vec3(1.0);`)
   }
-  material.customProgramCacheKey=()=>`crowd-${person.id}-${pose}`
+  // One program for everybody: compiling one for each kind and pose froze the game for many seconds at the start.
+  material.customProgramCacheKey=()=>'crowd'
   return material
 }
 
@@ -81,7 +84,7 @@ export function addSpectators(group:T.Group,seats:Seat[],fine:boolean,shadow=fin
   for (const person of folk) for (const pose of ['sit','ground','stand'] as Pose[]) {
     const own=cast.filter(({seat,id})=>id===person.id && pose===(!seat.seated||id==='puppy'?'stand':seat.y<.05?'ground':'sit'))
     if (!own.length) continue
-    const geometry=folkGeometry(person,pose,fine)
+    const geometry=folkGeometry(person,pose,fine,false)
     const shirt=new Float32Array(own.length*3),skin=shirt.slice(),hair=shirt.slice(),mood=new Float32Array(own.length*4)
     const shoulder=person.shoulder-(pose==='stand'?0:person.hip-(pose==='sit'?.10:.09))
     const mesh=new T.InstancedMesh(geometry,crowdMaterial(person,shoulder,pose),own.length)
@@ -102,6 +105,7 @@ export function addSpectators(group:T.Group,seats:Seat[],fine:boolean,shadow=fin
       geometry.setAttribute(name,new T.InstancedBufferAttribute(array,size))
     }
     mesh.castShadow=shadow
+    mesh.customDepthMaterial=softShadow()
     mesh.receiveShadow=true
     mesh.computeBoundingSphere()
     group.add(mesh)

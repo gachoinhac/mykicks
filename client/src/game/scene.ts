@@ -463,6 +463,7 @@ export class GameScene {
     if (replayShot) this.camera.updateReplay(match,replayShot)
     else this.camera.update(match,playerId,dt,this.fx.shake,showcase)
     this.camera.lens.updateMatrixWorld()
+    for (const rig of [...this.rigs,...(this.referee?[this.referee]:[])]) rig.setDistance(rig.root.position.distanceTo(this.camera.lens.position))
     updateEdgeMarker(this.primary,this.camera.lens,this.markerProjection)
     updateEdgeMarker(this.secondary,this.camera.lens,this.markerProjection)
     this.dusk=T.MathUtils.lerp(this.dusk,Number(this.night),1-Math.exp(-dt*2.1))

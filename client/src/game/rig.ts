@@ -4,9 +4,9 @@ import type {Ball,PlayerSnapshot} from '../../../shared/types'
 import {characterKits,keeperJersey,officialKit} from '../assets/characters/palette'
 import {faceTexture} from '../assets/characters/faces'
 import {classmate,type Stance} from '../assets/characters/roster'
-import {bone,buildCharacter,joints,sole} from '../assets/characters/character'
+import {bone,buildCharacter,type CharacterLook,joints,sole} from '../assets/characters/character'
 import {jerseyTexture,paintJersey,type JerseyDesign} from '../assets/characters/jersey'
-import {contactShadow,matte} from './vfx'
+import {contactShadow,matte,softShadow,weave} from './vfx'
 
 export const contactFrame=contactTick
 type BicyclePose = {
@@ -74,6 +74,14 @@ function kitColors(team:0|1) {
   return characterKits[team].jersey
 }
 
+/** Finished bodies by look, so a rematch or a new venue does not model them again. */
+const bodies=new Map<string,T.BufferGeometry>()
+function bodyOf(look:CharacterLook,light:boolean) {
+  const key=JSON.stringify([look,light])
+  let body=bodies.get(key)
+  if (!body) bodies.set(key,body=buildCharacter(look,light))
+  return body
+}
 const skinMaterial=()=>matte({vertexColors:true})
 const targetDirection=new T.Vector3()
 const reachTo=new T.Vector3(),bendTo=new T.Vector3(),axisX=new T.Vector3(),axisY=new T.Vector3(),axisZ=new T.Vector3(),basis=new T.Matrix4()
@@ -86,9 +94,11 @@ export class PlayerRig {
   readonly mesh:T.SkinnedMesh
   /** True when an imported model replaces the built-in figure. */
   get modelled() { return Boolean(this.model) }
+  private readonly near:T.BufferGeometry
+  private readonly far:T.BufferGeometry
   private design:JerseyDesign
   private jersey:T.CanvasTexture
-  private boots=matte({})
+  private boots=matte({vertexColors:true,roughness:.62})
   private contact=contactShadow(1.05)
   private bootTone:number
   private phase=0
@@ -121,24 +131,26 @@ export class PlayerRig {
     this.design=referee
       ?{base:officialKit.jersey,trim:officialKit.ink,dark:officialKit.ink,pattern:'referee'}
       :player.keeper
-        ?{base:keeperJersey,trim:friend.accent??0x2f3038,dark:0x2f3038,number,pattern:'keeper',badge:player.team}
-        :{base:kit.jersey,trim:kit.trim,dark:kit.shorts,number,front:friend.extras.includes('number'),pattern:friend.tee,badge:player.team}
+        ?{base:keeperJersey,trim:friend.accent??0x2f3038,dark:0x2f3038,number,pattern:'keeper',badge:friend.crest??player.team}
+        :{base:kit.jersey,trim:kit.trim,dark:kit.shorts,number,front:friend.extras.includes('number'),pattern:friend.tee,badge:friend.tee==='vest'?undefined:player.team}
     this.jersey=jerseyTexture(this.design)
     const look=referee
       ?{skin:0xdba070,hair:0x3a2b33,iris:0x4a2f2a,mood:'smile' as const,brow:'soft' as const,style:'fade' as const,shorts:officialKit.ink,trim:0xf5eddb,sock:{color:officialKit.ink,band:0xf5eddb,rise:.29},seed:player.id,height:1.10,build:1.12,jaw:1.04,extras:[],keeper:false,referee}
       :{...friend,seed:player.id,keeper:this.keeper,referee}
-    const geometry=buildCharacter(look)
+    this.near=bodyOf(look,false)
+    this.far=bodyOf(look,true)
     const {skin,hair,iris,mood,brow}=look
-    const face=matte({map:faceTexture({skin,hair,iris,mood,brow,lashes:!referee&&Boolean(friend.lashes),freckles:!referee&&friend.extras.includes('freckles'),plaster:!referee&&friend.extras.includes('plaster')})},0)
+    const face=matte({vertexColors:true,map:faceTexture({skin,hair,iris,mood,brow,lashes:!referee&&Boolean(friend.lashes),freckles:!referee&&friend.extras.includes('freckles'),plaster:!referee&&friend.extras.includes('plaster'),scratch:!referee&&friend.extras.includes('whiskers')})},0)
     this.stance=friend.stance
     this.hairSwing=friend.style==='waves'?.8:.42
     this.buildSkeleton()
     this.skeleton=new T.Skeleton(this.bones)
-    const cloth=matte({map:this.jersey})
-    this.mesh=new T.SkinnedMesh(geometry,[skinMaterial(),cloth,this.boots,face])
+    const cloth=matte({vertexColors:true,map:this.jersey,bumpMap:weave(),bumpScale:.18})
+    this.mesh=new T.SkinnedMesh(this.near,[skinMaterial(),cloth,this.boots,face])
     this.mesh.boundingSphere=new T.Sphere(new T.Vector3(0,1.1,0),1.9)
     this.body.add(this.mesh)
     this.mesh.castShadow=true
+    this.mesh.customDepthMaterial=softShadow()
     this.mesh.renderOrder=2
     this.mesh.receiveShadow=true
     this.body.add(this.bones[bone.hips])
@@ -150,6 +162,12 @@ export class PlayerRig {
     this.root.scale.setScalar(look.height)
     liveRigs.add(this)
     this.applyCosmetic()
+  }
+
+  /** Full detail close to the camera, light hair further out. The gap between the two limits stops flicker. */
+  setDistance(metres:number) {
+    if (metres<8) this.mesh.geometry=this.near
+    else if (metres>9.5) this.mesh.geometry=this.far
   }
 
   private buildSkeleton() {
@@ -397,7 +415,7 @@ export class PlayerRig {
         // One foot resting on the ball.
         bank=0
         leftHip=0;leftKnee=.03
-        rightHip=-1.02;rightKnee=1.22
+        rightHip=-.86;rightKnee=1.10
       }
     } else if (this.keeper) {
       const threat=ball && ball.owner===null && Math.hypot(ball.vx,ball.vz)>6 && Math.hypot(ball.x-p.x,ball.z-p.z)<7
@@ -429,22 +447,25 @@ export class PlayerRig {
       const b=breathing*.006
       const both=(x:number,y:number,z:number,pole:readonly [number,number,number],roll=0)=>{ this.hold(-1,-x,y,z,[-pole[0],pole[1],pole[2]],-roll);this.hold(1,x,y,z,pole,roll) }
       if (this.stance==='crossed') {
-        this.hold(-1,.060,.120+b,.228,[-1,-.75,.05],.5)
-        this.hold(1,-.060,.155+b,.285,[1,-.75,.05],-.5)
-      } else if (this.stance==='hips') both(.268,-.055+b,.050,[1,.1,-.35],.6)
+        this.hold(-1,.015,.040+b,.268,[-1,-.42,.10],-.5)
+        this.hold(1,-.020,.070+b,.205,[1,-.42,.10],.5)
+      } else if (this.stance==='guard') {
+        this.hold(-1,.018,.082+b,.268,[-1,-.42,.08],-.5)
+        this.hold(1,-.034,.102+b,.204,[1,-.42,.08],.5)
+      } else if (this.stance==='hips') both(.255,-.060+b,.098,[1,0,-.3],.8)
       else if (this.stance==='ball') {
         this.hold(-1,-.315,.215+b,.215,[-1,-1,.1])
-        this.hold(1,.250,-.045+b,.060,[1,.1,-.35],.6)
+        this.hold(1,.255,-.065+b,.060,[1,-.4,-.95],.6)
       } else if (this.stance==='cuff') {
-        this.hold(-1,-.010,.100+b,.235,[-1,-.9,0],.3)
+        this.hold(-1,-.005,.072+b,.245,[-1,-.38,.05],.3)
         this.hold(1,.170,.230+b,.245,[1,-1,0],-.3)
       } else if (this.stance==='wave') {
-        this.hold(1,.500+Math.sin(this.idlePhase*2)*.035,.600,.100,[1,-.3,-.1],0)
-        this.hold(-1,-.440,-.040+b,.110,[-1,.1,-.3],0)
+        this.hold(1,.500+Math.sin(this.idlePhase*2)*.035,.600,.190,[1,-.3,-.1],0)
+        this.hold(-1,-.415,-.085+b,.110,[-1,-.45,-.6],0)
       } else if (this.stance==='thumb') {
-        this.hold(1,.330,.215+b,.200,[1,-1,.1])
+        this.hold(1,.335,.195+b,.165,[.55,-1,.05],-.40)
         this.hold(-1,-.270,-.155+b,.050,[-.5,0,-1])
-      } else if (this.stance==='ready') both(.430,-.020+b,.150,[1,.2,-.4],0)
+      } else if (this.stance==='ready') both(.430,-.090+b,.150,[1,-.4,-.9],0)
       else {
         this.hold(1,.345,.270+b,.170,[1,-.8,0],-.5)
         this.hold(-1,-.290,-.135+b,.060,[-1,0,-.6])
@@ -457,6 +478,7 @@ export class PlayerRig {
     leftFoot.rotation.x=level(leftHip,leftKnee)
     rightFoot.rotation.x=p.move==='kick'?T.MathUtils.lerp(.55,level(rightHip,rightKnee),T.MathUtils.smoothstep(16-p.animation,6,16)):level(rightHip,rightKnee)
     this.lookAt(p,ball,dt,lineup||p.move==='celebrate'?0:.9)
+    if (lineup && this.stance==='guard') this.bones[bone.head].rotation.y-=.055
     this.swingTail(speed,air*1.5,dt)
     this.body.position.y=this.model?air:.015+air-this.lowestSole()
     this.settleContact(air*1.6)

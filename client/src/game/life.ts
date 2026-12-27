@@ -17,18 +17,20 @@ const crowdSize=24
  * that the shadow pass has just read stalls the GPU and doubled the frame time.
  */
 function walkerMaterials(person:Folk,places:T.Vector4[],gaits:T.Vector4[]) {
-  const hip=person.hip.toFixed(3),across=person.across.toFixed(3),shoulder=person.shoulder.toFixed(3),reach=person.id==='boy'||person.id==='girl'?'1.7':'2.5'
+  // As a uniform, so that all walkers share one program.
+  const build=new T.Vector4(person.hip,person.across,person.shoulder,person.id==='boy'||person.id==='girl'?1.7:2.5)
   const patch=(material:T.Material,shaded:boolean)=>{
     const base=material.onBeforeCompile
     material.onBeforeCompile=(shader,renderer)=>{
       base.call(material,shader,renderer)
-      Object.assign(shader.uniforms,{uTime:climate.uTime,uPlace:{value:places},uGait:{value:gaits}})
+      Object.assign(shader.uniforms,{uTime:climate.uTime,uPlace:{value:places},uGait:{value:gaits},uBuild:{value:build}})
       shader.vertexShader=shader.vertexShader
         .replace('#include <common>',`#include <common>
           attribute vec2 data;
           attribute float iWho;
           attribute vec3 iShirt,iSkin,iHair;
           uniform float uTime;
+          uniform vec4 uBuild; // hip height, half shoulder width, shoulder height, reach
           uniform vec4 uPlace[${crowdSize}]; // x, z, facing, height
           uniform vec4 uGait[${crowdSize}]; // step phase, stride, cheer, own seed
           mat2 spin(float a) { return mat2(cos(a),sin(a),-sin(a),cos(a)); }`)
@@ -40,11 +42,11 @@ function walkerMaterials(person:Folk,places:T.Vector4[],gaits:T.Vector4[]) {
           float legTurn=leg?swing*0.62:0.0;
           float armTurn=arm?-swing*0.50:0.0;
           float beat=sin(uTime*9.0+gait.w*6.283);
-          float raise=arm?gait.z*(${reach}+0.35*beat)*side:busy?gait.z*(0.25+0.20*beat)*side:0.0;
+          float raise=arm?gait.z*(uBuild.w+0.35*beat)*side:busy?gait.z*(0.25+0.20*beat)*side:0.0;
           vec3 transformed=position;
-          if (leg) { transformed.yz-=vec2(${hip},0.0);transformed.yz=spin(legTurn)*transformed.yz+vec2(${hip},0.0); }
+          if (leg) { transformed.yz-=vec2(uBuild.x,0.0);transformed.yz=spin(legTurn)*transformed.yz+vec2(uBuild.x,0.0); }
           else if (arm||busy) {
-            vec3 pivot=vec3(side*${across},${shoulder},0.0);
+            vec3 pivot=vec3(side*uBuild.y,uBuild.z,0.0);
             transformed-=pivot;
             transformed.yz=spin(armTurn)*transformed.yz;
             transformed.xy=spin(raise)*transformed.xy;
@@ -59,12 +61,12 @@ function walkerMaterials(person:Folk,places:T.Vector4[],gaits:T.Vector4[]) {
           float limb=abs(data.y),hand=sign(data.y),stride=sin(turned.x)*turned.y*hand;
           vec3 objectNormal=normal;
           objectNormal.yz=spin(limb==2.0?stride*0.62:limb==1.0?-stride*0.50:0.0)*objectNormal.yz;
-          if (limb==1.0) objectNormal.xy=spin(turned.z*${reach}*hand)*objectNormal.xy;
+          if (limb==1.0) objectNormal.xy=spin(turned.z*uBuild.w*hand)*objectNormal.xy;
           objectNormal.xz=spin(-uPlace[int(iWho+0.5)].z)*objectNormal.xz;`)
         .replace('#include <color_vertex>',`#include <color_vertex>
           vColor.rgb*=data.x<0.5?iSkin:data.x<1.5?iShirt:data.x<2.5?iHair:vec3(1.0);`)
     }
-    material.customProgramCacheKey=()=>(shaded?'walker-':'walker-shadow-')+person.id
+    material.customProgramCacheKey=()=>shaded?'walker':'walker-shadow'
     return material
   }
   return {look:patch(matte({vertexColors:true}),true),shadow:patch(new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking}),false)}
