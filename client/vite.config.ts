@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
+import { packSource } from '../tools/heads/pack'
 
 function versionServiceWorker(): Plugin {
   const publicPath = fileURLToPath(new URL('./public/', import.meta.url))
@@ -30,9 +31,21 @@ function versionServiceWorker(): Plugin {
   }
 }
 
+/** The generated character files stay plain on disk and travel packed. */
+function packCharacters(): Plugin {
+  return {
+    name: 'mykicks-pack-characters',
+    enforce: 'pre',
+    transform(code, id) {
+      if (!/\/characters\/heads\/(?!index|unpack)(?:bodies\/)?\w+\.ts$/.test(id)) return
+      return {code:packSource(code),map:null}
+    },
+  }
+}
+
 export default defineConfig({
   base: './',
-  plugins: [versionServiceWorker()],
+  plugins: [packCharacters(),versionServiceWorker()],
   server: {
     port: 5197,
     strictPort: true,

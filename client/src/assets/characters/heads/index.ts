@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {limbs} from './limbs'
+import {meshBytes} from './unpack'
 import {grandpa as grandpaBody} from './bodies/grandpa'
 import {grandma as grandmaBody} from './bodies/grandma'
 import {dad as dadBody} from './bodies/dad'
@@ -38,6 +39,13 @@ export type HeadId=keyof typeof files
 const heights={grandpa:285,grandma:270,dad:302,mum:288,boy:193,girl:198,baker:290,barista:302,cyclist:302}
 export const headScale=.0050
 const known=new Map<string,HeadPiece[]>()
+const unpacked=new Map<string,ArrayBuffer>()
+/** Both distances share one file, so it is unpacked once. */
+function bytesOf(data:string) {
+  let bytes=unpacked.get(data)
+  if (!bytes) unpacked.set(data,bytes=meshBytes(data))
+  return bytes
+}
 
 export const isSculpted=(id:string):id is keyof typeof heights=>id in heights
 export const headHeight=heights
@@ -46,7 +54,7 @@ export const chinOf={bo:-38.8,na:-38.2,ti:-39.6,khoa:-39,my:-40.4,su:-34.2,bin:-
 export function headPieces(id:HeadId,close:boolean) {
   const key=id+close,done=known.get(key)
   if (done) return done
-  const {levels,data,tint}=files[id],bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0)).buffer
+  const {levels,data,tint}=files[id],bytes=bytesOf(data)
   const pieces=(levels as [string,number,number,number,number?][][])[close?0:1].map(([slot,at,count,total,combed])=>{
     const geometry=new T.BufferGeometry(),position=Float32Array.from(new Int16Array(bytes,at,count*3),q=>q/256)
     const normal=Float32Array.from(new Int8Array(bytes,at+count*6,count*3),q=>q/127)
@@ -72,7 +80,7 @@ const knownLimbs=new Map<string,{slot:string;geometry:T.BufferGeometry}[]>()
 export function limbPieces(name:LimbSet,close:boolean) {
   const key=name+close,done=knownLimbs.get(key)
   if (done) return done
-  const bytes=limbBytes??=Uint8Array.from(atob(limbs.data),c=>c.charCodeAt(0)).buffer
+  const bytes=limbBytes??=meshBytes(limbs.data)
   const pieces=limbs.sets[name][close?0:1].map(([slot,at,count,total])=>{
     const geometry=new T.BufferGeometry(),start=at+count*9+(count*9)%2
     geometry.setAttribute('position',new T.BufferAttribute(Float32Array.from(new Int16Array(bytes,at,count*3),q=>q/256),3))
@@ -92,7 +100,7 @@ export const bodyOf=(id:keyof typeof bodies)=>bodies[id]
 export function bodyPieces(id:keyof typeof bodies,close:boolean) {
   const key=id+close,done=knownBodies.get(key)
   if (done) return done
-  const {levels,data,tint}=bodies[id],bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0)).buffer
+  const {levels,data,tint}=bodies[id],bytes=bytesOf(data)
   const pieces=levels[close?0:1].map(([slot,tone,part,at,count,total])=>{
     const geometry=new T.BufferGeometry(),base=tint[tone]??[1,1,1]
     geometry.setAttribute('position',new T.BufferAttribute(Float32Array.from(new Int16Array(bytes,at,count*3),q=>q/100),3))
