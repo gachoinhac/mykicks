@@ -4,7 +4,7 @@ import type {Ball,PlayerSnapshot} from '../../../shared/types'
 import {characterKits,keeperJersey,officialKit} from '../assets/characters/palette'
 import {faceTexture} from '../assets/characters/faces'
 import {classmate,type Stance} from '../assets/characters/roster'
-import {bone,buildCharacter,type CharacterLook,joints,sole} from '../assets/characters/character'
+import {bone,buildCharacter,type CharacterLook,joints,sole,unpackHead} from '../assets/characters/character'
 import {jerseyTexture,paintJersey,type JerseyDesign} from '../assets/characters/jersey'
 import {contactShadow,matte,softShadow,weave} from './vfx'
 
@@ -82,6 +82,22 @@ function bodyOf(look:CharacterLook,light:boolean) {
   if (!body) bodies.set(key,body=buildCharacter(look,light))
   return body
 }
+/** Models one body ahead of time, so that a whole team does not have to be made in one go. */
+export function* prepareBodies(player:PlayerSnapshot,number:number,referee=false):Generator<void> {
+  const look=lookOf(player,number,referee)
+  for (const light of [false,true]) {
+    if (bodies.has(JSON.stringify([look,light]))) continue
+    unpackHead(look,light)
+    yield
+    bodyOf(look,light)
+    yield
+  }
+}
+function lookOf(player:PlayerSnapshot,number:number,referee:boolean) {
+  return referee
+    ?{skin:0xdba070,hair:0x3a2b33,iris:0x4a2f2a,mood:'smile' as const,brow:'soft' as const,style:'fade' as const,shorts:officialKit.ink,trim:0xf5eddb,sock:{color:officialKit.ink,band:0xf5eddb,rise:.29},seed:player.id,height:1.10,build:1.12,jaw:1.04,extras:[],keeper:false,referee}
+    :{...classmate(player.team,Math.max(0,number-1)),seed:player.id,keeper:player.keeper,referee}
+}
 const skinMaterial=()=>matte({vertexColors:true})
 const targetDirection=new T.Vector3()
 const reachTo=new T.Vector3(),bendTo=new T.Vector3(),axisX=new T.Vector3(),axisY=new T.Vector3(),axisZ=new T.Vector3(),basis=new T.Matrix4()
@@ -134,9 +150,7 @@ export class PlayerRig {
         ?{base:keeperJersey,trim:friend.accent??0x2f3038,dark:0x2f3038,number,pattern:'keeper',badge:friend.crest??player.team}
         :{base:kit.jersey,trim:kit.trim,dark:kit.shorts,number,front:friend.extras.includes('number'),pattern:friend.tee,badge:friend.tee==='vest'?undefined:player.team}
     this.jersey=jerseyTexture(this.design)
-    const look=referee
-      ?{skin:0xdba070,hair:0x3a2b33,iris:0x4a2f2a,mood:'smile' as const,brow:'soft' as const,style:'fade' as const,shorts:officialKit.ink,trim:0xf5eddb,sock:{color:officialKit.ink,band:0xf5eddb,rise:.29},seed:player.id,height:1.10,build:1.12,jaw:1.04,extras:[],keeper:false,referee}
-      :{...friend,seed:player.id,keeper:this.keeper,referee}
+    const look=lookOf(player,number,referee)
     this.near=bodyOf(look,false)
     this.far=bodyOf(look,true)
     const {skin,hair,iris,mood,brow}=look

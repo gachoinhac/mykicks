@@ -21,3 +21,23 @@
   font: 900 .72rem/1.2 system-ui, sans-serif;
 }
 .edge-arrow { display: inline-block; }
+/* Evening sky until the pitch is ready to be drawn. */
+#world { background: linear-gradient(#3f9fd2, #ffd592 58%, #7f9a45 58%, #5f7d38); }
+.game-canvas { opacity: 0; transition: opacity .45s; }
+.game-canvas.drawn { opacity: 1; }
+.pitch-loading {
+  position: absolute;
+  left: 50%;
+  bottom: max(28px, calc(var(--safe-bottom) + 16px));
+  z-index: 1;
+  translate: -50%;
+  border-radius: .5em;
+  padding: .45em .9em;
+  background: #fdf5e0;
+  color: #172b25;
+  font: 700 1rem/1.3 system-ui, sans-serif;
+  pointer-events: none;
+  visibility: hidden;
+}
+.building .pitch-loading { visibility: visible; animation: pitch-loading 1.1s infinite alternate; }
+@keyframes pitch-loading { to { opacity: .55; } }

@@ -125,6 +125,12 @@ export interface Cut {accept:(slot:string)=>boolean;neutral?:boolean;base?:boole
   /** Limbs of the sculpted body, which the body under the clothes then follows. */
   follow?:FolkJoints}
 
+/** Unpacks what `folkGeometry` is about to need, in separate steps, so that no single one takes long. */
+export function* prepareFolk(person:Folk,pose:Pose,fine:boolean,close=fine):Generator<void> {
+  const {id}=person
+  if (isSculpted(id)) { headPieces(id,close);yield }
+  if (id==='puppy' || isSculpted(id)&&fine&&pose==='stand') { bodyPieces(id,close);yield }
+}
 /** `close` adds single hairs and deep fur, for views where one figure fills the screen. */
 export const folkGeometry=(person:Folk,pose:Pose,fine:boolean,close=fine)=>person.id==='puppy'
   ?sculptFolk(person,pose,fine,close).build().scale(1.17,1.17,1.17):sculptFolk(person,pose,fine,close).build()

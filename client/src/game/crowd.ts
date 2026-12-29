@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {folk,folkGeometry,type Folk,type FolkId,type Pose} from '../assets/characters/folk'
+import {folk,folkGeometry,prepareFolk,type Folk,type FolkId,type Pose} from '../assets/characters/folk'
 import {Sculpt,seeded,tube,v} from './sculpt'
 import {contactShadows,matte,rimToon,softShadow} from './vfx'
 
@@ -63,8 +63,8 @@ function crowdMaterial(person:Folk,shoulder:number,pose:Pose) {
   return material
 }
 
-/** Draws any number of animated onlookers, one draw call for each kind and pose. */
-export function addSpectators(group:T.Group,seats:Seat[],fine:boolean,shadow=fine) {
+/** Draws any number of animated onlookers, one draw call for each kind and pose. Yields between them, because each takes a while to model. */
+export function* addSpectators(group:T.Group,seats:Seat[],fine:boolean,shadow=fine):Generator<void> {
   const random=seeded(57),cast:{seat:Seat;id:FolkId}[]=[]
   seats.forEach((seat,i)=>{
     let pick=i*7+Math.floor(random()*3)
@@ -84,6 +84,7 @@ export function addSpectators(group:T.Group,seats:Seat[],fine:boolean,shadow=fin
   for (const person of folk) for (const pose of ['sit','ground','stand'] as Pose[]) {
     const own=cast.filter(({seat,id})=>id===person.id && pose===(!seat.seated||id==='puppy'?'stand':seat.y<.05?'ground':'sit'))
     if (!own.length) continue
+    yield* prepareFolk(person,pose,fine,false)
     const geometry=folkGeometry(person,pose,fine,false)
     const shirt=new Float32Array(own.length*3),skin=shirt.slice(),hair=shirt.slice(),mood=new Float32Array(own.length*4)
     const shoulder=person.shoulder-(pose==='stand'?0:person.hip-(pose==='sit'?.10:.09))
@@ -109,6 +110,7 @@ export function addSpectators(group:T.Group,seats:Seat[],fine:boolean,shadow=fin
     mesh.receiveShadow=true
     mesh.computeBoundingSphere()
     group.add(mesh)
+    yield
   }
 }
 

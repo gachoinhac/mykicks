@@ -1,7 +1,7 @@
 import * as T from 'three'
 import type {Pitch} from '../../../shared/formats'
 import type {Venue} from '../../../shared/types'
-import {folk,folkGeometry,type Folk,type FolkId} from '../assets/characters/folk'
+import {folk,folkGeometry,prepareFolk,type Folk,type FolkId} from '../assets/characters/folk'
 import {vehicle,vehicleHalf,type VehicleId} from '../assets/venues/vehicles'
 import {climate} from './nature'
 import {seeded} from './sculpt'
@@ -111,36 +111,45 @@ export class StreetLife {
   private walkSignal=0
   private wasLoud=false
 
-  constructor(f:Pitch,private venue:Venue,fine:boolean) {
+  constructor(private f:Pitch,private venue:Venue,private fine:boolean) {
     this.reach=f.length/2+26
-    const layout=layoutFor(venue,f),random=this.random
-    this.layout=layout
+    this.layout=layoutFor(venue,f)
+  }
+
+  /** Models everybody and everything, with a pause after each piece. Run it to the end before `update`. */
+  *build():Generator<void> {
+    const {layout,random,f,venue,fine}=this
     for (const {z,count} of layout.walks) for (let i=0;i<(fine?count:Math.ceil(count*.6));i++) {
       const dir=random()<.5?-1:1,speed=.95+random()*.65
       this.walkers.push({x:(random()*2-1)*this.reach,z:z+(random()-.5)*1.3,lane:z+(random()-.5)*1.3,dir,speed,pace:speed,phase:random()*6,turn:dir*Math.PI/2,cheer:0,watch:0,delay:-1,seed:random()})
     }
-    this.buildWalkers(fine)
+    yield* this.buildWalkers(fine)
     if (layout.lanes) {
       const gap=[-this.reach-8,-this.reach*.1]
-      layout.cars.forEach((kind,i)=>{
+      for (const [i,kind] of layout.cars.entries()) {
         const dir=i%2?-1:1,root=vehicle(kind,paints[i%paints.length],i>>1,fine),half=vehicleHalf[kind]
         this.group.add(root)
         this.vehicles.push({root,x:gap[i%2]+Math.floor(i/2)*(this.reach*2+16)/Math.ceil(layout.cars.length/2),lane:layout.lanes![dir>0?0:1],dir,cruise:kind==='scooter'?7.8:kind==='pickup'?5.6:kind==='crawler'?6.2:7,speed:5,half,tilt:0})
-      })
+        yield
+      }
     }
-    for (let i=0;i<layout.cyclists.count;i++) this.addCyclist(layout.cyclists.z,i,fine)
+    for (let i=0;i<layout.cyclists.count;i++) {
+      this.addCyclist(layout.cyclists.z,i,fine)
+      yield
+    }
     this.addBirds(venue==='waterfront'?9:7)
     if (venue!=='waterfront') this.addLeaves(f,fine?70:30)
   }
   private layout:Layout
 
-  private buildWalkers(fine:boolean) {
+  private *buildWalkers(fine:boolean):Generator<void> {
     this.contact=contactShadows(this.walkers.length)
     this.group.add(this.contact)
     const still=new T.Matrix4(),tint=new T.Color(),stature=this.walkers.map((_,i)=>passers[i%passers.length])
     for (const person of folk) {
       const own=stature.flatMap((id,i)=>id===person.id?[i]:[])
       if (!own.length) continue
+      yield* prepareFolk(person,'stand',false)
       const geometry=folkGeometry(person,'stand',false),{look,shadow}=walkerMaterials(person,this.places,this.gaits),mesh=new T.InstancedMesh(geometry,look,own.length)
       for (const [name,list] of [['iShirt',person.shirts],['iSkin',person.skins],['iHair',person.hairs]] as const) {
         geometry.setAttribute(name,new T.InstancedBufferAttribute(Float32Array.from(own.flatMap(()=>tint.set(list[Math.floor(this.random()*list.length)]).toArray())),3))
@@ -151,6 +160,7 @@ export class StreetLife {
       mesh.frustumCulled=false
       mesh.castShadow=fine
       this.group.add(mesh)
+      yield
     }
   }
 

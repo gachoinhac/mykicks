@@ -541,6 +541,11 @@ function addBoot(s:Sculpt,look:CharacterLook,x:number,y:number,foot:number,side:
   }
 }
 
+/** Unpacks the head that `buildCharacter` is about to need, as a step of its own. */
+export function unpackHead(look:CharacterLook,light:boolean) {
+  const sculpted=look.referee?undefined:sculptedStyles[look.style]
+  if (sculpted) headPieces(sculpted,!light)
+}
 /** `light` leaves out the fine locks of hair, for players seen from the match camera. */
 export const buildCharacter=(look:CharacterLook,light=false)=>sculptCharacter(look,light).build(true)
 

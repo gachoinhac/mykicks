@@ -460,7 +460,8 @@ const once=()=>{
       }
     }
   }
-  if (state!=='local') return
+  // Nobody can see the pitch yet, so the match has not begun.
+  if (state!=='local' || !game.ready(local)) return
   const humans=new Map<number,InputState>()
   const primaryInput=input??idle
   humans.set(player,primaryInput)
@@ -585,6 +586,7 @@ function frame(now:number) {
   document.documentElement.classList.toggle('reviewing',Boolean(highlight))
   game.setSecondPlayer(secondary)
   game.render(highlight??lastRendered,player,elapsed,!playing&&!highlight,highlight?replay.cameraShot:undefined)
+  document.documentElement.classList.toggle('building',!game.ready(lastRendered))
   const runner=lastRendered.players[player]
   if (runner) controller.energy(runner.stamina,runner.tired)
   ui.score(lastRendered,state==='local'||state==='online'?virtualClockRate:1)

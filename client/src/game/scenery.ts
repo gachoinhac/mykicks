@@ -389,7 +389,8 @@ function waterfront(group:T.Group,s:Sculpt,glow:Sculpt,seats:Seat[],trees:TreeSp
   return sun
 }
 
-export function buildScenery(group:T.Group,f:Pitch,venue:Venue,fine:boolean):Scenery {
+/** Yields between pieces, so that a caller can spread the work over several frames. */
+export function* buildScenery(group:T.Group,f:Pitch,venue:Venue,fine:boolean):Generator<void,Scenery> {
   const s=new Sculpt(),glow=new Sculpt(),seats:Seat[]=[],near:Seat[]=[],trees:TreeSpot[]=[]
   const flags:Parameters<typeof addFlags>[1]=[]
   const far=-f.width/2,l=f.length
@@ -397,6 +398,7 @@ export function buildScenery(group:T.Group,f:Pitch,venue:Venue,fine:boolean):Sce
   if (venue==='park') park(group,s,glow,seats,trees,f)
   else if (venue==='street') street(group,s,glow,seats,trees,f)
   else sun=waterfront(group,s,glow,seats,trees,f)
+  yield
   // Small groups of classmates around the pitch. Nobody bought a ticket here.
   hangout(s,near,-l*.34,far-2.75,4,0,1)
   hangout(s,near,l*.20,far-2.85,3,0,2)
@@ -408,15 +410,18 @@ export function buildScenery(group:T.Group,f:Pitch,venue:Venue,fine:boolean):Sce
   }
   const random=seeded(19)
   for (const side of [-1,1]) flags.push({x:(venue==='park'?-l*.17:-l*.19)+side*1.4,y:2.5,z:far-(venue==='street'?6.9:venue==='park'?11.3:8.6),color:side<0?0x2f7fc4:0xf26a2b,size:.85})
-  addSpectators(group,fine?seats:seats.filter((_,i)=>i%5!==0),false)
-  addSpectators(group,near,fine,false)
+  yield* addSpectators(group,fine?seats:seats.filter((_,i)=>i%5!==0),false)
+  yield* addSpectators(group,near,fine,false)
   addFlags(group,flags)
   addTrees(group,trees)
+  yield
   if (venue==='street') mural(group,f,venue,l*.26,far-2.75)
   for (const x of [-l*.42,l*.37]) floodlight(s,glow,x,far-3.98)
   addEquipment(group,l*.06,far-3.3)
   addSidelineKit(s,-l*.10,far-3.2)
+  yield
   group.add(s.mesh(rimToon({vertexColors:true})))
+  yield
   const lamps=new T.MeshBasicMaterial({vertexColors:true})
   if (glow.build().index!.count) group.add(glow.mesh(lamps,false))
   // Only replay cameras can turn this way, so these trees stay hidden during play.
@@ -426,6 +431,7 @@ export function buildScenery(group:T.Group,f:Pitch,venue:Venue,fine:boolean):Sce
   nearSide.visible=false
   group.add(nearSide)
   const life=new StreetLife(f,venue,fine)
+  yield* life.build()
   group.add(life.group)
   return {
     nearSide,life,

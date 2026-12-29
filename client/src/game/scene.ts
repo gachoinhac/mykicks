@@ -13,7 +13,8 @@ import {GameAudio} from './audio'
 import type {ReplayCameraShot} from './goalReplay'
 import {BallCamera,type CameraMode} from './camera'
 import {DashGhosts} from './ghosts'
-import {PlayerRig} from './rig'
+import {PlayerRig,prepareBodies} from './rig'
+import {ShaderWarmer} from './warm'
 import {Effects,ink} from './vfx'
 import './pitch.css'
 
@@ -186,6 +187,11 @@ export class GameScene {
   private players=new T.Group()
   private rigs:PlayerRig[]=[]
   private format?:Match['format']
+  /** Pitch and teams now being put together, a little in each frame. */
+  private building?:{key:string;steps:Generator<void|'wait'>}
+  private built=''
+  private warmer:ShaderWarmer
+  private sharpness:number
   private renderer:T.WebGLRenderer
   private camera=new BallCamera()
   private ambient=new T.HemisphereLight(0xffe7c2,0x486758,2.05)
@@ -223,6 +229,9 @@ export class GameScene {
   constructor(container:HTMLElement) {
     this.world.add(this.weather.group)
     this.renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'})
+    // Asking for the logs makes the browser wait for the graphics card after every shader.
+    this.renderer.debug.checkShaderErrors=import.meta.env.DEV
+    this.sharpness=Math.min(8,this.renderer.capabilities.getMaxAnisotropy())
     this.renderer.shadowMap.enabled=true
     this.renderer.shadowMap.type=T.PCFSoftShadowMap
     this.renderer.outputColorSpace=T.SRGBColorSpace
@@ -249,6 +258,7 @@ export class GameScene {
     this.shadow.rotation.x=-Math.PI/2
     this.world.add(this.sky,this.pitch,this.players,this.board.group,this.ball,this.shadow,this.primary.group,this.secondary.group,this.receiving.group,this.ambient,this.sun,this.sun.target,this.fill,this.fx.group,this.ghosts.group)
     for (const light of this.floodlights) this.world.add(light,light.target)
+    this.warmer=new ShaderWarmer(this.renderer,this.world,this.camera.lens)
     const resize=()=>{
       const width=container.clientWidth,height=container.clientHeight
       if (!width || !height) return
@@ -286,7 +296,6 @@ export class GameScene {
     this.daylight.set(style.sun)
     this.skylight.set(style.skyLight)
     this.bounce.set(style.ground)
-    if (this.format) this.rebuildPitch(formats[this.format])
   }
   unlockAudio() {
     this.audio.samples.music=assetUrl('music')
@@ -301,7 +310,7 @@ export class GameScene {
     return pending
   }
 
-  private rebuildPitch(f:Pitch) {
+  private *rebuildPitch(f:Pitch):Generator<void> {
     disposeTree(this.pitch)
     this.pitch.clear()
     this.floodlights.forEach((light,i)=>{
@@ -309,11 +318,14 @@ export class GameScene {
       light.position.set(x,6.57,z)
       light.target.position.set(x*.75,0,z*.24)
     })
-    this.scenery=buildScenery(this.pitch,f,this.venue,!lowPower)
+    this.scenery=undefined
+    this.scenery=yield* buildScenery(this.pitch,f,this.venue,!lowPower)
+    yield
     const maps=paintTurf(f,this.venue)
-    maps.color.anisotropy=Math.min(8,this.renderer.capabilities.getMaxAnisotropy())
+    maps.color.anisotropy=this.sharpness
     const surface=turfGround(maps,this.venue)
     this.pitch.add(surface)
+    yield
     this.grass=undefined
     const ground=assetUrl('ground')
     if (ground) {
@@ -363,26 +375,69 @@ export class GameScene {
     return stage
   }
 
-  private rebuild(match:Match) {
+  private key(format:Match['format']) { return `${format} ${this.venue}` }
+  /** False while the pitch for this match is still being put together: nothing is drawn, so play should wait. */
+  ready(match:Match) { return this.built===this.key(match.format) }
+
+  /**
+   * Building takes seconds on a slow machine, so it goes piece by piece between frames and the menu stays alive.
+   * Shaders compile in the background meanwhile; drawing any sooner would make the browser wait for each in turn.
+   */
+  private build(match:Match) {
+    const key=this.key(match.format)
+    if (this.building?.key!==key) this.building={key,steps:this.assemble(match)}
+    const stop=performance.now()+12
+    while (performance.now()<stop) {
+      const {done,value}=this.building.steps.next()
+      if (value==='wait') return false
+      if (!done) continue
+      this.building=undefined
+      this.built=key
+      this.reset()
+      this.renderer.domElement.classList.add('drawn')
+      return true
+    }
+    return false
+  }
+
+  private *assemble(match:Match):Generator<void|'wait'> {
+    this.built=''
+    this.warmer.start()
+    yield
+    const parts=this.format===match.format?this.rebuildPitch(formats[match.format]):this.rebuild(match)
+    for (const _ of parts) {
+      this.warmer.start()
+      yield
+    }
+    yield* this.warmer.finish()
+  }
+
+  private *rebuild(match:Match):Generator<void> {
+    this.format=undefined
     this.ghosts.dispose()
     for (const rig of [...this.rigs,...(this.referee?[this.referee]:[])]) rig.dispose()
     disposeTree(this.players)
     this.players.clear()
+    this.rigs=[]
+    this.referee=undefined
     this.board.rebuild(match)
-    this.format=match.format
     const f=formats[match.format]
-    this.rebuildPitch(f)
-    this.rigs=match.players.map(player=>{
+    yield* this.rebuildPitch(f)
+    for (const player of match.players) {
+      yield* prepareBodies(player,player.id%f.count+1)
       const rig=new PlayerRig(player,player.id%f.count+1)
       this.players.add(rig.root)
       const url=assetUrl(player.team===0?'playerTeal':'playerOrange')
       if (url) void this.model(url).then(group=>{
         if (this.alive && this.rigs[player.id]===rig) rig.setModel(clone(group))
       }).catch(()=>{})
-      return rig
-    })
+      this.rigs.push(rig)
+      yield
+    }
+    if (f.count>=5) yield* prepareBodies(this.official,0,true)
     this.referee=f.count>=5?new PlayerRig(this.official,0,true):undefined
     if (this.referee) this.players.add(this.referee.root)
+    this.format=match.format
     this.board.show()
   }
 
@@ -402,10 +457,7 @@ export class GameScene {
   render(match:Match,playerId:number,dt:number,showcase=false,replayShot?:ReplayCameraShot) {
     const replay=replayShot!==undefined
     if (!this.size.x) return
-    if (this.format!==match.format) {
-      this.rebuild(match)
-      this.reset()
-    }
+    if (!this.ready(match) && !this.build(match)) return
     if (replay!==this.replaying) {
       this.camera.reset()
       this.fx.clear()
@@ -544,6 +596,7 @@ export class GameScene {
     disposeTree(this.world)
     this.fx.dispose()
     this.weather.dispose()
+    this.warmer.dispose()
     this.audio.dispose()
     this.renderer.dispose()
     this.renderer.domElement.remove()
