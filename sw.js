@@ -1,5 +1,5 @@
-const CACHE = 'mykicks-shell-a1069cd4db5021b2'
-const BUILD_ASSETS = ["assets/kit-badges-v1-cseUr5nE.webp","assets/sidelines-v1-CJL0_uiA.webp","assets/main-i86l3vTh.css","assets/index-DavodaWb.js","assets/main-B6JycEU2.js","assets/web-CR00TsCp.js","assets/soundWorker-BHQXmeux.js"]
+const CACHE = 'mykicks-shell-9d638d2256b68625'
+const BUILD_ASSETS = ["assets/kit-badges-v1-cseUr5nE.webp","assets/sidelines-v1-CJL0_uiA.webp","assets/main-BMANF8Q0.css","assets/index--7StiVvb.js","assets/main-0vi2zhpu.js","assets/scene-Bi0Z-oMt.js","assets/web-DGxHYJ6V.js","assets/soundWorker-G61SGEjM.js","assets/baker-BwW2DX2s.js","assets/barista-B9P1RAtB.js","assets/bin-DWRg6uDD.js","assets/bo-uUeVy6xA.js","assets/boy-na-bfF05.js","assets/cyclist-B52ohVtt.js","assets/dad-nYdye1vF.js","assets/dat-P7EUh2hG.js","assets/girl-BSfG80yL.js","assets/grandma-YWGWmo0r.js","assets/grandpa-DFWSPaki.js","assets/khoa-BFmojW_f.js","assets/long-Ddrj6x69.js","assets/mum-CDsSpjA5.js","assets/my-C77oRzSr.js","assets/na-BDYa5Zg3.js","assets/su-D5F5r4Z4.js","assets/ti-B8gZwz_D.js","assets/vy-CHY6lw48.js","assets/grandpa-agyH1puV.js","assets/grandma-Dh1bsYhQ.js","assets/dad-DB1HyH0w.js","assets/mum-XQMFlLkp.js","assets/boy-IVsLo-69.js","assets/girl-Ck9b5HFi.js","assets/baker-HuLhZ7Wt.js","assets/barista-FWSJbWOq.js","assets/cyclist-CMFRMQev.js","assets/puppy-DGJ_UlFj.js","assets/modelWorker-Ds-r8yaV.js"]
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
