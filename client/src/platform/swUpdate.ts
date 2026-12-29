@@ -2,7 +2,7 @@ import './swUpdate.css'
 import {onLanguageChange,t} from '../ui/i18n'
 import {shell} from './shell'
 
-export function installUpdates(host:HTMLElement,isPlaying:()=>boolean) {
+export function installUpdates(host:HTMLElement,isPlaying:()=>boolean,settled:()=>boolean) {
   if (!('serviceWorker' in navigator) || import.meta.env.DEV) return
   const banner = document.createElement('aside')
   banner.className = 'update-banner'
@@ -45,6 +45,12 @@ export function installUpdates(host:HTMLElement,isPlaying:()=>boolean) {
     })
     inspect()
   }
-  navigator.serviceWorker.register(new URL('sw.js',document.baseURI),{updateViaCache:'none'}).then(watch).catch(() => banner.remove())
+  // Its first act is to store the whole game, which would take the line away from the pitch the player is waiting for.
+  let patience=120
+  const start = window.setInterval(() => {
+    if (!settled() && --patience>0) return
+    window.clearInterval(start)
+    navigator.serviceWorker.register(new URL('sw.js',document.baseURI),{updateViaCache:'none'}).then(watch).catch(() => banner.remove())
+  },500)
   window.setInterval(refresh,500)
 }

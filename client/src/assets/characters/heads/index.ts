@@ -1,40 +1,33 @@
 import * as T from 'three'
 import {limbs} from './limbs'
 import {meshBytes} from './unpack'
-import {grandpa as grandpaBody} from './bodies/grandpa'
-import {grandma as grandmaBody} from './bodies/grandma'
-import {dad as dadBody} from './bodies/dad'
-import {mum as mumBody} from './bodies/mum'
-import {boy as boyBody} from './bodies/boy'
-import {girl as girlBody} from './bodies/girl'
-import {baker as bakerBody} from './bodies/baker'
-import {barista as baristaBody} from './bodies/barista'
-import {puppy as puppyBody} from './bodies/puppy'
-import {cyclist as cyclistBody} from './bodies/cyclist'
-import {baker} from './baker'
-import {barista} from './barista'
-import {bin} from './bin'
-import {bo} from './bo'
-import {boy} from './boy'
-import {cyclist} from './cyclist'
-import {dad} from './dad'
-import {dat} from './dat'
-import {girl} from './girl'
-import {grandma} from './grandma'
-import {grandpa} from './grandpa'
-import {khoa} from './khoa'
-import {long} from './long'
-import {mum} from './mum'
-import {my} from './my'
-import {na} from './na'
-import {su} from './su'
-import {ti} from './ti'
-import {vy} from './vy'
 
 /** Sculpted heads, in pixels of the reference sheet: x right, y up, z to the viewer. */
 export interface HeadPiece {slot:string;geometry:T.BufferGeometry;colors:Float32Array}
-const files={baker,barista,bin,bo,boy,cyclist,dad,dat,girl,grandma,grandpa,khoa,long,mum,my,na,su,ti,vy}
-export type HeadId=keyof typeof files
+interface HeadFile {levels:unknown;data:string;tint:Record<string,number[]>}
+const headFiles={
+  baker:()=>import('./baker').then(m=>m.baker),
+  barista:()=>import('./barista').then(m=>m.barista),
+  bin:()=>import('./bin').then(m=>m.bin),
+  bo:()=>import('./bo').then(m=>m.bo),
+  boy:()=>import('./boy').then(m=>m.boy),
+  cyclist:()=>import('./cyclist').then(m=>m.cyclist),
+  dad:()=>import('./dad').then(m=>m.dad),
+  dat:()=>import('./dat').then(m=>m.dat),
+  girl:()=>import('./girl').then(m=>m.girl),
+  grandma:()=>import('./grandma').then(m=>m.grandma),
+  grandpa:()=>import('./grandpa').then(m=>m.grandpa),
+  khoa:()=>import('./khoa').then(m=>m.khoa),
+  long:()=>import('./long').then(m=>m.long),
+  mum:()=>import('./mum').then(m=>m.mum),
+  my:()=>import('./my').then(m=>m.my),
+  na:()=>import('./na').then(m=>m.na),
+  su:()=>import('./su').then(m=>m.su),
+  ti:()=>import('./ti').then(m=>m.ti),
+  vy:()=>import('./vy').then(m=>m.vy),
+}
+export type HeadId=keyof typeof headFiles
+const files={} as Record<HeadId,HeadFile>
 /** The spectators: height of each head's origin over the ground, in sheet pixels. All of them share one scale. */
 const heights={grandpa:285,grandma:270,dad:302,mum:288,boy:193,girl:198,baker:290,barista:302,cyclist:302}
 export const headScale=.0050
@@ -94,10 +87,24 @@ export function limbPieces(name:LimbSet,close:boolean) {
 
 /** Dressed bodies of the standing spectators, on the same scale as the heads and with the ground at zero. */
 export interface BodyPiece {slot:string;tint:string;part:number;geometry:T.BufferGeometry;colors:Float32Array}
-const bodies={grandpa:grandpaBody,grandma:grandmaBody,dad:dadBody,mum:mumBody,boy:boyBody,girl:girlBody,baker:bakerBody,barista:baristaBody,cyclist:cyclistBody,puppy:puppyBody}
+type BodyFile=Awaited<ReturnType<typeof bodyFiles.boy>>
+const bodyFiles={
+  grandpa:()=>import('./bodies/grandpa').then(m=>m.grandpa),
+  grandma:()=>import('./bodies/grandma').then(m=>m.grandma),
+  dad:()=>import('./bodies/dad').then(m=>m.dad),
+  mum:()=>import('./bodies/mum').then(m=>m.mum),
+  boy:()=>import('./bodies/boy').then(m=>m.boy),
+  girl:()=>import('./bodies/girl').then(m=>m.girl),
+  baker:()=>import('./bodies/baker').then(m=>m.baker),
+  barista:()=>import('./bodies/barista').then(m=>m.barista),
+  cyclist:()=>import('./bodies/cyclist').then(m=>m.cyclist),
+  puppy:()=>import('./bodies/puppy').then(m=>m.puppy),
+}
+export type BodyId=keyof typeof bodyFiles
+const bodies={} as Record<BodyId,BodyFile>
 const knownBodies=new Map<string,BodyPiece[]>()
-export const bodyOf=(id:keyof typeof bodies)=>bodies[id]
-export function bodyPieces(id:keyof typeof bodies,close:boolean) {
+export const bodyOf=(id:BodyId)=>bodies[id]
+export function bodyPieces(id:BodyId,close:boolean) {
   const key=id+close,done=knownBodies.get(key)
   if (done) return done
   const {levels,data,tint}=bodies[id],bytes=bytesOf(data)
@@ -111,3 +118,22 @@ export function bodyPieces(id:keyof typeof bodies,close:boolean) {
   knownBodies.set(key,pieces)
   return pieces
 }
+
+const arriving=new Map<string,Promise<void>>()
+/** Fetches the files of these figures. Each one is large, so they come one by one, whoever is needed first. */
+export function loadFigures(headIds:readonly HeadId[],bodyIds:readonly BodyId[]=[]) {
+  const once=(key:string,load:()=>Promise<void>)=>{
+    let job=arriving.get(key)
+    if (!job) {
+      arriving.set(key,job=load())
+      job.catch(()=>arriving.delete(key))
+    }
+    return job
+  }
+  return Promise.all([
+    ...headIds.map(id=>once(id,()=>headFiles[id]().then(file=>{files[id]=file}))),
+    ...bodyIds.map(id=>once('body '+id,()=>bodyFiles[id]().then(file=>{bodies[id]=file as BodyFile}))),
+  ])
+}
+/** For the asset export, which cuts up everybody. */
+export const loadAllFigures=()=>loadFigures(Object.keys(headFiles) as HeadId[],Object.keys(bodyFiles) as BodyId[])

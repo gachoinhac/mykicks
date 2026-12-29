@@ -21,7 +21,7 @@ export const screenDocument=()=>shell()?window.parent.document:document
 export function openShell() {
   let playing=false,wanted=true
   try { wanted=localStorage.getItem(setting)!=='off' } catch {}
-  document.body.style.cssText='margin:0;position:fixed;inset:0;overflow:hidden;background:#172b25'
+  document.body.style.cssText='margin:0;position:fixed;inset:0;overflow:hidden'
   const probe=document.createElement('div')
   probe.style.cssText='position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)'
   const frame=document.createElement('iframe')

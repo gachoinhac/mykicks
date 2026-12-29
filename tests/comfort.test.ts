@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {BallCamera,cameraModes,type CameraMode} from '../client/src/game/camera'
+import {BallCamera} from '../client/src/game/camera'
+import {cameraModes,type CameraMode} from '../client/src/game/cameraModes'
 import {RoomManager} from '../server/src/roomManager'
 import {formats} from '../shared/formats'
 import {goalPauseTicks,hz,makeMatch,shortGoalTicks,step} from '../shared/physics'

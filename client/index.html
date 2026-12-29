@@ -10,7 +10,8 @@
   <title>myKicks · Bóng đá đường phố</title>
 </head>
 <body>
-  <main id="app"><p style="position:fixed;inset:0;margin:0;display:grid;place-items:center;background:#172b25;color:#fdf5e0;font:600 20px system-ui,sans-serif">Đang tải myKicks…</p></main>
+  <!-- The same sky, grass and name the lobby starts with, so the page is never blank. -->
+  <main id="app"><div style="position:fixed;inset:0;background:linear-gradient(#c1d3dd,#e3e0d7 46%,#8f9b3c 46%,#7a912a)"><img src="./icons/icon-192.png" alt="myKicks" style="position:absolute;top:19px;left:21px;width:clamp(29px,4vw,49px);border:2.5px solid #17273d;border-radius:12px;box-sizing:border-box;transform:rotate(-5deg)"></div></main>
   <script type="module" src="/src/boot.ts"></script>
 </body>
 </html>

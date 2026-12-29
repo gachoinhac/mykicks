@@ -63,6 +63,13 @@ export class DashGhosts {
     return {mask:make(this.maskLook,0),body:make(look,.01),look,skeleton,age:1}
   }
 
+  /** Makes one copy ahead of time, so that its shaders are ready before the first dash. */
+  prepare(rig:PlayerRig) {
+    const ghost=this.make(rig)
+    ghost.body.visible=ghost.mask.visible=false
+    this.pool.push(ghost)
+  }
+
   /** Call after the rig has taken its pose. */
   follow(rig:PlayerRig,dashing:boolean,color:number) {
     if (!dashing || rig.modelled) { this.last.delete(rig);return }

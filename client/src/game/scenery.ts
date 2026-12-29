@@ -5,16 +5,24 @@ import {drawClubPrint,paintMural} from '../assets/venues/murals'
 import {bush,cliff,fountain,gate,lantern,path,pavement,planter,road,rocks,signal,streetLight,townHouse,wall} from '../assets/venues/landscape'
 import {addProp,bicycle} from '../assets/venues/props'
 import {vehicle,type VehicleId} from '../assets/venues/vehicles'
-import type {FolkId} from '../assets/characters/folk'
+import type {FolkId} from '../assets/characters/people'
 import {addFlags,addSpectators,type Seat} from './crowd'
 import {addEquipment,addSidelineKit} from './equipment'
 import {addFlowers,addTrees,climate,type TreeSpot} from './nature'
 import {StreetLife} from './life'
+import type {Step} from './modeller'
 import {loft,place,Sculpt,seeded,tube,v} from './sculpt'
 import {rimToon} from './vfx'
 
 /** Everything behind the far touchline and the goals. The camera never looks toward +Z, so that side stays open. */
-export interface Scenery {nearSide:T.Group;life:StreetLife;setDusk:(dusk:number)=>void}
+export interface Scenery {
+  nearSide:T.Group
+  /** Everybody who moves around the pitch, once `traffic` has brought them. */
+  life?:StreetLife
+  setDusk:(dusk:number)=>void
+  spectators(group:T.Group):Generator<Step>
+  traffic(group:T.Group):Generator<Step>
+}
 const cream=0xfff0cf,navy=0x23405a,iron=0x2c3b40
 
 function floodlight(s:Sculpt,glow:Sculpt,x:number,z:number) {
@@ -149,7 +157,7 @@ function picnicFor(s:Sculpt,seats:Seat[],x:number,z:number) {
   seats.push({x:x-.65,y:0,z:z+.10,seated:true,turn:.5,who:'mum'},{x:x+.05,y:0,z:z-.42,seated:true,turn:-.1,who:'girl'},{x:x+.95,y:0,z:z+.35,seated:false,turn:-.5,who:'puppy'})
 }
 function parked(group:T.Group,id:VehicleId,x:number,z:number,turn:number,color?:number) {
-  const model=vehicle(id,color,0,false)
+  const model=vehicle(id,color)
   model.position.set(x,0,z)
   model.rotation.y=turn
   group.add(model)
@@ -389,7 +397,7 @@ function waterfront(group:T.Group,s:Sculpt,glow:Sculpt,seats:Seat[],trees:TreeSp
   return sun
 }
 
-/** Yields between pieces, so that a caller can spread the work over several frames. */
+/** The place without its people, who follow later. Yields between pieces, so that a caller can spread the work over several frames. */
 export function* buildScenery(group:T.Group,f:Pitch,venue:Venue,fine:boolean):Generator<void,Scenery> {
   const s=new Sculpt(),glow=new Sculpt(),seats:Seat[]=[],near:Seat[]=[],trees:TreeSpot[]=[]
   const flags:Parameters<typeof addFlags>[1]=[]
@@ -410,8 +418,6 @@ export function* buildScenery(group:T.Group,f:Pitch,venue:Venue,fine:boolean):Ge
   }
   const random=seeded(19)
   for (const side of [-1,1]) flags.push({x:(venue==='park'?-l*.17:-l*.19)+side*1.4,y:2.5,z:far-(venue==='street'?6.9:venue==='park'?11.3:8.6),color:side<0?0x2f7fc4:0xf26a2b,size:.85})
-  yield* addSpectators(group,fine?seats:seats.filter((_,i)=>i%5!==0),false)
-  yield* addSpectators(group,near,fine,false)
   addFlags(group,flags)
   addTrees(group,trees)
   yield
@@ -430,11 +436,18 @@ export function* buildScenery(group:T.Group,f:Pitch,venue:Venue,fine:boolean):Ge
   addTrees(nearSide,row)
   nearSide.visible=false
   group.add(nearSide)
-  const life=new StreetLife(f,venue,fine)
-  yield* life.build()
-  group.add(life.group)
   return {
-    nearSide,life,
+    nearSide,
+    *spectators(group) {
+      yield* addSpectators(group,fine?seats:seats.filter((_,i)=>i%5!==0),false)
+      yield* addSpectators(group,near,fine,false)
+    },
+    *traffic(group) {
+      const life=new StreetLife(f,venue,fine)
+      yield* life.build()
+      group.add(life.group)
+      this.life=life
+    },
     setDusk(dusk) {
       lamps.color.setScalar(T.MathUtils.lerp(.62,1.25,dusk))
       if (sun) {

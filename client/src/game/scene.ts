@@ -9,14 +9,15 @@ import {crowdMood} from './crowd'
 import {FormationBoard,football,Goal,GoalFlight,lineupSlot,type FormationMode} from './matchAssets'
 import {climate,grassField,paintTurf,skyDome,turfGround} from './nature'
 import {buildScenery,type Scenery} from './scenery'
-import {GameAudio} from './audio'
+import type {GameAudio} from './audio'
 import type {ReplayCameraShot} from './goalReplay'
-import {BallCamera,type CameraMode} from './camera'
+import {BallCamera} from './camera'
+import type {CameraMode} from './cameraModes'
 import {DashGhosts} from './ghosts'
-import {PlayerRig,prepareBodies} from './rig'
+import type {Step} from './modeller'
+import {orderBodies,PlayerRig,setClubCosmetic} from './rig'
 import {ShaderWarmer} from './warm'
 import {Effects,ink} from './vfx'
-import './pitch.css'
 
 export type Venue = 'park'|'street'|'waterfront'
 
@@ -28,6 +29,7 @@ const palette={
   street:{sky:0x4695cc,haze:0xffcb84,sun:0xffc67c,skyLight:0xb4c8ea,ground:0xa9825e,power:3.7,azimuth:-21,height:16,setback:8},
   waterfront:{sky:0x5a98c8,haze:0xffb877,sun:0xffbe78,skyLight:0xe2c8c4,ground:0x8a9a72,power:3.7,azimuth:-17,height:14,setback:8},
 }
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches
 /** Phones and small laptops get fewer blades and simpler shadows. */
 const lowPower=matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency??8)<=4
 function paintedTexture(width:number,height:number,draw:(g:CanvasRenderingContext2D)=>void) {
@@ -187,9 +189,14 @@ export class GameScene {
   private players=new T.Group()
   private rigs:PlayerRig[]=[]
   private format?:Match['format']
-  /** Pitch and teams now being put together, a little in each frame. */
-  private building?:{key:string;steps:Generator<void|'wait'>}
-  private built=''
+  /** The world now being put together, a little in each frame. */
+  private building?:{key:string;steps:Generator<Step>}
+  /** Names the match and place whose pitch can be drawn, whose players are on it, and whose surroundings are complete. */
+  private open=''
+  private peopled=''
+  private complete=''
+  /** Parts that have just arrived and are still standing up, like a page in a pop-up book. */
+  private rising:{part:T.Object3D;age:number}[]=[]
   private warmer:ShaderWarmer
   private sharpness:number
   private renderer:T.WebGLRenderer
@@ -206,7 +213,6 @@ export class GameScene {
   private night=false
   private dusk=0
   private observer:ResizeObserver
-  private audio=new GameAudio()
   private fx=new Effects()
   private ghosts=new DashGhosts(lowPower?12:30)
   private ball=new T.Group()
@@ -226,7 +232,7 @@ export class GameScene {
   private alive=true
   private size=new T.Vector2()
 
-  constructor(container:HTMLElement) {
+  constructor(container:HTMLElement,private audio:GameAudio) {
     this.world.add(this.weather.group)
     this.renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'})
     // Asking for the logs makes the browser wait for the graphics card after every shader.
@@ -280,10 +286,11 @@ export class GameScene {
 
   setCamera(mode:CameraMode) { this.camera.setMode(mode) }
   setNight(night:boolean) { this.night=night }
-  setBallStyle(style:string) {
+  setStyle(style:string) {
+    setClubCosmetic(style)
     this.ballModel.material.color.setHex(style==='sunset-ball'?0xffa862:0xffffff)
+    this.fx.setTrailStyle(style)
   }
-  setTrailStyle(style:string) { this.fx.setTrailStyle(style) }
   setWeather(mode:WeatherMode) { this.weather.mode=mode }
   setFormationBoard(mode:FormationMode) { this.board.mode=mode }
   setSecondPlayer(id:number|null) { this.secondPlayer=id }
@@ -297,12 +304,6 @@ export class GameScene {
     this.skylight.set(style.skyLight)
     this.bounce.set(style.ground)
   }
-  unlockAudio() {
-    this.audio.samples.music=assetUrl('music')
-    void this.audio.unlock()
-  }
-  setMuted(muted:boolean) { this.audio.setMuted(muted) }
-  setMusic(on:boolean) { this.audio.setMusic(on) }
 
   private model(url:string) {
     const pending=this.cachedModels.get(url)??this.loader.loadAsync(url).then(gltf=>gltf.scene)
@@ -310,7 +311,10 @@ export class GameScene {
     return pending
   }
 
-  private *rebuildPitch(f:Pitch):Generator<void> {
+  /** Turf and goals alone, so that there is something to look at at once. */
+  private *layPitch(f:Pitch):Generator<Step> {
+    this.rising=[]
+    yield* this.ballModel.paint
     disposeTree(this.pitch)
     this.pitch.clear()
     this.floodlights.forEach((light,i)=>{
@@ -319,8 +323,6 @@ export class GameScene {
       light.target.position.set(x*.75,0,z*.24)
     })
     this.scenery=undefined
-    this.scenery=yield* buildScenery(this.pitch,f,this.venue,!lowPower)
-    yield
     const maps=paintTurf(f,this.venue)
     maps.color.anisotropy=this.sharpness
     const surface=turfGround(maps,this.venue)
@@ -376,43 +378,103 @@ export class GameScene {
   }
 
   private key(format:Match['format']) { return `${format} ${this.venue}` }
-  /** False while the pitch for this match is still being put together: nothing is drawn, so play should wait. */
-  ready(match:Match) { return this.built===this.key(match.format) }
+  /** False until the players of this match are on the pitch; play should wait for them. */
+  ready(match:Match) { return this.peopled===this.key(match.format) }
+  /** True once everything around the pitch is there too. */
+  finished(match:Match) { return this.complete===this.key(match.format) }
 
   /**
    * Building takes seconds on a slow machine, so it goes piece by piece between frames and the menu stays alive.
    * Shaders compile in the background meanwhile; drawing any sooner would make the browser wait for each in turn.
    */
-  private build(match:Match) {
+  private build(match:Match,playing:boolean) {
     const key=this.key(match.format)
-    if (this.building?.key!==key) this.building={key,steps:this.assemble(match)}
-    const stop=performance.now()+12
+    if (this.building?.key!==key) this.building={key,steps:this.assemble(match,key)}
+    const stop=performance.now()+(playing && this.peopled===key?4:12)
     while (performance.now()<stop) {
       const {done,value}=this.building.steps.next()
-      if (value==='wait') return false
+      if (value==='wait') return
       if (!done) continue
       this.building=undefined
-      this.built=key
-      this.reset()
-      this.renderer.domElement.classList.add('drawn')
-      return true
+      return
     }
-    return false
   }
 
-  private *assemble(match:Match):Generator<void|'wait'> {
-    this.built=''
-    this.warmer.start()
+  /** From the outside in: pitch and sky, the place around them, both teams, and then everybody who came to watch. */
+  private *assemble(match:Match,key:string):Generator<Step> {
+    this.open=this.peopled=this.complete=''
+    const f=formats[match.format],newTeams=this.format!==match.format
+    if (newTeams) this.clearTeams()
+    // Ordered first, because they take longest to arrive and the match waits for them.
+    const bodies=newTeams?match.players.map(player=>orderBodies(player,player.id%f.count+1)):[]
+    if (newTeams && f.count>=5) bodies.push(orderBodies(this.official,0,true))
+    if (newTeams) this.board.rebuild(match)
+    yield* this.warmed(this.layPitch(f))
+    this.open=key
+    performance.mark('pitch')
+    this.reset()
+    this.renderer.domElement.classList.add('drawn')
     yield
-    const parts=this.format===match.format?this.rebuildPitch(formats[match.format]):this.rebuild(match)
-    for (const _ of parts) {
-      this.warmer.start()
+    const site=this.part()
+    const scenery=yield* this.warmed(buildScenery(site,f,this.venue,!lowPower))
+    this.scenery=scenery
+    this.reveal(site)
+    performance.mark('place')
+    yield
+    if (newTeams) {
+      this.players.visible=false
+      yield* this.warmed(this.fieldTeams(match,bodies))
+      this.format=match.format
+      this.reveal(this.players)
+    }
+    this.board.show()
+    this.peopled=key
+    performance.mark('players')
+    yield
+    for (const arrive of [scenery.spectators,scenery.traffic]) {
+      const part=this.part()
+      yield* this.warmed(arrive.call(scenery,part))
+      this.reveal(part)
       yield
     }
-    yield* this.warmer.finish()
+    this.complete=key
+    performance.mark('crowd')
   }
 
-  private *rebuild(match:Match):Generator<void> {
+  /** Runs the steps while the browser compiles the shaders they bring, and ends when those can be used without a pause. */
+  private *warmed<R>(steps:Generator<Step,R>):Generator<Step,R> {
+    this.warmer.start()
+    for (;;) {
+      const {done,value}=steps.next()
+      if (done) {
+        yield* this.warmer.finish()
+        return value as R
+      }
+      if (value!=='wait') this.warmer.start()
+      yield value as Step
+    }
+  }
+  private part() {
+    const part=new T.Group()
+    part.visible=false
+    this.pitch.add(part)
+    return part
+  }
+  private reveal(part:T.Object3D) {
+    part.visible=true
+    if (calm) return
+    part.scale.y=.02
+    this.rising.push({part,age:0})
+  }
+  private rise(dt:number) {
+    for (const item of this.rising) {
+      item.age=Math.min(1,item.age+dt/.55)
+      item.part.scale.y=Math.max(.02,1-(1-item.age)**3)
+    }
+    this.rising=this.rising.filter(({age})=>age<1)
+  }
+
+  private clearTeams() {
     this.format=undefined
     this.ghosts.dispose()
     for (const rig of [...this.rigs,...(this.referee?[this.referee]:[])]) rig.dispose()
@@ -420,12 +482,12 @@ export class GameScene {
     this.players.clear()
     this.rigs=[]
     this.referee=undefined
-    this.board.rebuild(match)
-    const f=formats[match.format]
-    yield* this.rebuildPitch(f)
+  }
+  private *fieldTeams(match:Match,bodies:(()=>Generator<Step>)[]):Generator<Step> {
+    const {count}=formats[match.format]
     for (const player of match.players) {
-      yield* prepareBodies(player,player.id%f.count+1)
-      const rig=new PlayerRig(player,player.id%f.count+1)
+      yield* bodies[player.id]()
+      const rig=new PlayerRig(player,player.id%count+1)
       this.players.add(rig.root)
       const url=assetUrl(player.team===0?'playerTeal':'playerOrange')
       if (url) void this.model(url).then(group=>{
@@ -434,11 +496,11 @@ export class GameScene {
       this.rigs.push(rig)
       yield
     }
-    if (f.count>=5) yield* prepareBodies(this.official,0,true)
-    this.referee=f.count>=5?new PlayerRig(this.official,0,true):undefined
-    if (this.referee) this.players.add(this.referee.root)
-    this.format=match.format
-    this.board.show()
+    this.ghosts.prepare(this.rigs[0])
+    if (count<5) return
+    yield* bodies[match.players.length]()
+    this.referee=new PlayerRig(this.official,0,true)
+    this.players.add(this.referee.root)
   }
 
   reset() {
@@ -457,7 +519,10 @@ export class GameScene {
   render(match:Match,playerId:number,dt:number,showcase=false,replayShot?:ReplayCameraShot) {
     const replay=replayShot!==undefined
     if (!this.size.x) return
-    if (!this.ready(match) && !this.build(match)) return
+    if (!this.finished(match)) this.build(match,!showcase)
+    if (this.open!==this.key(match.format)) return
+    const peopled=this.ready(match)
+    this.rise(dt)
     if (replay!==this.replaying) {
       this.camera.reset()
       this.fx.clear()
@@ -469,7 +534,7 @@ export class GameScene {
       this.lastTick=match.tick
     }
     if (showcase) match=this.lineup(match)
-    this.adapt(dt)
+    if (!this.building) this.adapt(dt)
     // Replays drive figures at the clip's own pace, so a paused clip is a still picture.
     const motion=replayShot?dt*replayShot.rate:dt
     if (this.scenery) this.scenery.nearSide.visible=replay
@@ -502,10 +567,10 @@ export class GameScene {
       this.ball.rotation.z-=ball.vx*motion*2.6
       this.shadow.scale.setScalar(.55+Math.min(1.6,shown.y*.24))
       this.shadow.position.set(shown.x,.034,shown.z)
-      for (const p of match.players) this.rigs[p.id].update(p,motion,p.id===contactActor,displayBall,showcase&&p.team===0)
-      if (!showcase && motion>0) for (const p of match.players) this.ghosts.follow(this.rigs[p.id],p.dashing,p.team===0?0x2fc4b4:0xff8a4a)
-      updateMarker(this.primary,showcase||replay?undefined:match.players[playerId])
-      updateMarker(this.secondary,showcase || replay || this.secondPlayer===null?undefined:match.players[this.secondPlayer])
+      if (peopled) for (const p of match.players) this.rigs[p.id].update(p,motion,p.id===contactActor,displayBall,showcase&&p.team===0)
+      if (peopled && !showcase && motion>0) for (const p of match.players) this.ghosts.follow(this.rigs[p.id],p.dashing,p.team===0?0x2fc4b4:0xff8a4a)
+      updateMarker(this.primary,showcase||replay||!peopled?undefined:match.players[playerId])
+      updateMarker(this.secondary,showcase || replay || !peopled || this.secondPlayer===null?undefined:match.players[this.secondPlayer])
       const target=event?.receiver===undefined?undefined:match.players[event.receiver]
       const showReceiver=!showcase&&!replay&&!match.pause&&ball.owner===null&&target?.team===match.players[playerId]?.team&&
         target?.id!==playerId && target?.id!==this.secondPlayer && event && match.tick-event.id<65
@@ -534,9 +599,9 @@ export class GameScene {
       light.intensity=T.MathUtils.lerp(0,diagonal?170:140,this.dusk)
     })
     this.scenery?.setDusk(this.dusk)
-    this.scenery?.life.update(motion,ball.x,ball.z,Math.min(1.25,this.excitement))
+    this.scenery?.life?.update(motion,ball.x,ball.z,Math.min(1.25,this.excitement))
     this.audio.update(dt,{venue:this.venue,excitement:this.excitement,dusk:this.dusk,rain:climate.uWet.value,lobby:showcase,replay,
-      traffic:motion>0?this.scenery?.life.traffic(this.camera.focus.x):undefined})
+      traffic:motion>0?this.scenery?.life?.traffic(this.camera.focus.x):undefined})
     const settle=(value:number,on:boolean)=>T.MathUtils.damp(value,Number(on),1.4,dt)
     climate.uTime.value+=dt
     climate.uDusk.value=this.dusk
@@ -597,7 +662,6 @@ export class GameScene {
     this.fx.dispose()
     this.weather.dispose()
     this.warmer.dispose()
-    this.audio.dispose()
     this.renderer.dispose()
     this.renderer.domElement.remove()
     this.markerOverlay.remove()

@@ -14,6 +14,7 @@ export async function setup(){
  const {bicycleTicks:R2}=await import(/* @vite-ignore */ src.match(/from "([^"]*physics[^"]*)"/)[1])
  const [{GLTFExporter},{GLTFLoader},{mergeGeometries},C,R,F,J,F2,P,K,{Sculpt}]=await Promise.all([at+'exporters/GLTFExporter.js',at+'loaders/GLTFLoader.js',at+'utils/BufferGeometryUtils.js',
   '/src/assets/characters/character.ts','/src/assets/characters/roster.ts','/src/assets/characters/faces.ts','/src/assets/characters/jersey.ts','/src/assets/characters/folk.ts','/src/assets/venues/props.ts','/src/assets/characters/palette.ts','/src/game/sculpt.ts'].map(p=>import(/* @vite-ignore */ p)))
+ await (await import(/* @vite-ignore */ '/src/assets/characters/heads/index.ts')).loadAllFigures()
  const v=(...a)=>new T.Vector3(...a),step=T.MathUtils.smoothstep,near=(hex,list)=>{const c=new T.Color(hex),d=new T.Color();return Object.entries(list).map(([n,h])=>{d.set(h);return [(c.r-d.r)**2+(c.g-d.g)**2+(c.b-d.b)**2,n]}).sort((a,b)=>a[0]-b[0])[0][1]}
 
  /** Skeleton in metres, figure facing +Z, so its left side is +X. `p` gives joint positions for one side. */

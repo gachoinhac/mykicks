@@ -2,19 +2,10 @@ import {chinOf,headPieces,limbPieces,type HeadId} from './heads'
 import * as T from 'three'
 import {capsule,loft,noseSheet,nub,place,refine,Sculpt,seeded,comb,shoeForm,strand,tube,v,type Ring,type Weights} from '../../game/sculpt'
 import {eyeAngle,type Brow,type Mood} from './faces'
+import {bone,joints} from './skeleton'
 import type {Extra,Hair,Hand} from './roster'
 
-/** Bone order of the player skeleton. Left is -X, and every model faces +Z. */
-export const bone={hips:0,chest:1,head:2,tail:3,
-  legL:4,shinL:5,footL:6,armL:7,foreL:8,
-  legR:9,shinR:10,footR:11,armR:12,foreR:13} as const
-/** Joint positions in metres. Leg and arm values are relative to their parent bone. */
-export const joints={
-  hips:.950,chest:.13,neck:.375,tailY:.30,tailZ:-.120,
-  legX:.102,legY:-.035,knee:-.415,ankle:-.395,
-  armX:.172,armY:.200,elbow:-.245,wrist:-.226,
-}
-export const sole={y:-.096,heel:-.112,toe:.238}
+export {bone,joints,sole} from './skeleton'
 /** Material groups of the character mesh. */
 export const surface={body:0,cloth:1,boots:2,face:3} as const
 
@@ -541,11 +532,8 @@ function addBoot(s:Sculpt,look:CharacterLook,x:number,y:number,foot:number,side:
   }
 }
 
-/** Unpacks the head that `buildCharacter` is about to need, as a step of its own. */
-export function unpackHead(look:CharacterLook,light:boolean) {
-  const sculpted=look.referee?undefined:sculptedStyles[look.style]
-  if (sculpted) headPieces(sculpted,!light)
-}
+/** The sculpted head that `buildCharacter` needs to have been loaded. */
+export const headOf=(look:CharacterLook)=>look.referee?undefined:sculptedStyles[look.style]
 /** `light` leaves out the fine locks of hair, for players seen from the match camera. */
 export const buildCharacter=(look:CharacterLook,light=false)=>sculptCharacter(look,light).build(true)
 

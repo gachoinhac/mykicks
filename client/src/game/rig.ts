@@ -4,8 +4,10 @@ import type {Ball,PlayerSnapshot} from '../../../shared/types'
 import {characterKits,keeperJersey,officialKit} from '../assets/characters/palette'
 import {faceTexture} from '../assets/characters/faces'
 import {classmate,type Stance} from '../assets/characters/roster'
-import {bone,buildCharacter,type CharacterLook,joints,sole,unpackHead} from '../assets/characters/character'
+import type {CharacterLook} from '../assets/characters/character'
+import {bone,joints,sole} from '../assets/characters/skeleton'
 import {jerseyTexture,paintJersey,type JerseyDesign} from '../assets/characters/jersey'
+import {delivered,order,type Order,type Step} from './modeller'
 import {contactShadow,matte,softShadow,weave} from './vfx'
 
 export const contactFrame=contactTick
@@ -74,24 +76,18 @@ function kitColors(team:0|1) {
   return characterKits[team].jersey
 }
 
-/** Finished bodies by look, so a rematch or a new venue does not model them again. */
-const bodies=new Map<string,T.BufferGeometry>()
+/** Bodies by look, so a rematch or a new venue does not model them again. */
+const bodies=new Map<string,Order>()
 function bodyOf(look:CharacterLook,light:boolean) {
   const key=JSON.stringify([look,light])
   let body=bodies.get(key)
-  if (!body) bodies.set(key,body=buildCharacter(look,light))
+  if (!body) bodies.set(key,body=order({kind:'player',look,light}))
   return body
 }
-/** Models one body ahead of time, so that a whole team does not have to be made in one go. */
-export function* prepareBodies(player:PlayerSnapshot,number:number,referee=false):Generator<void> {
-  const look=lookOf(player,number,referee)
-  for (const light of [false,true]) {
-    if (bodies.has(JSON.stringify([look,light]))) continue
-    unpackHead(look,light)
-    yield
-    bodyOf(look,light)
-    yield
-  }
+/** Has both bodies of a player modelled in the background. The rig can be made once the generator is done. */
+export function orderBodies(player:PlayerSnapshot,number:number,referee=false) {
+  const look=lookOf(player,number,referee),both=[true,false].map(light=>bodyOf(look,light))
+  return function*():Generator<Step> { for (const body of both) yield* delivered(body) }
 }
 function lookOf(player:PlayerSnapshot,number:number,referee:boolean) {
   return referee
@@ -151,8 +147,8 @@ export class PlayerRig {
         :{base:kit.jersey,trim:kit.trim,dark:kit.shorts,number,front:friend.extras.includes('number'),pattern:friend.tee,badge:friend.tee==='vest'?undefined:player.team}
     this.jersey=jerseyTexture(this.design)
     const look=lookOf(player,number,referee)
-    this.near=bodyOf(look,false)
-    this.far=bodyOf(look,true)
+    this.near=bodyOf(look,false).geometry!
+    this.far=bodyOf(look,true).geometry!
     const {skin,hair,iris,mood,brow}=look
     const face=matte({vertexColors:true,map:faceTexture({skin,hair,iris,mood,brow,lashes:!referee&&Boolean(friend.lashes),freckles:!referee&&friend.extras.includes('freckles'),plaster:!referee&&friend.extras.includes('plaster'),scratch:!referee&&friend.extras.includes('whiskers')})},0)
     this.stance=friend.stance

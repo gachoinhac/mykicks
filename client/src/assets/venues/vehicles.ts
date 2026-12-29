@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {matte,rimToon} from '../../game/vfx'
 import {place,Sculpt,tube,v} from '../../game/sculpt'
-import {addFigure,type FolkId} from '../characters/folk'
+import {addFigure,folk,type FolkId,type Pose} from '../characters/people'
 import {bent,bicycle,kit,type Kit} from './props'
 
 /** Everything that rolls. Metres, y=0 is the road, and every model faces +Z at rotation 0. */
@@ -266,7 +266,7 @@ const drivers:{id:FolkId;shirt:number;skin:number;hair:number}[]=[
 ]
 
 /** City scooter: big leg shield, flat floor, long seat and a box at the back. */
-function scooter(k:Kit,s:Sculpt,color:number,who:number,fine:boolean) {
+function scooter(k:Kit,color:number,who:number) {
   const deep=shade(color,.76),front=.66,rear=-.58,r=.25
   for (const z of [front,rear]) {
     k.add(new T.TorusGeometry(r-.062,.064,9,24),rubber,place(0,r,z,1,1,1.05,0,Math.PI/2))
@@ -291,23 +291,26 @@ function scooter(k:Kit,s:Sculpt,color:number,who:number,fine:boolean) {
   k.rod([[.20,.30,-.30],[.225,.32,-.86]],[.040,.052],chrome,9)
   k.rod(bent([[-.13,.74,-.72],[-.14,.83,-.98],[.14,.83,-.98],[.13,.74,-.72]]),.013,chrome,5)
   k.box(0,1.00,-.84,.36,.30,.32,who%2?0x2a9c94:0xe2573f);k.box(0,1.165,-.84,.38,.045,.34,cream)
-  const rider=drivers[who%drivers.length]
-  addFigure(s,rider.id,'ride',place(0,.735,-.20),{shirt:rider.shirt,skin:rider.skin,hair:rider.hair},fine)
 }
 const cream=0xfff3dc
 
 const paint:Record<VehicleId,number>={van:0xf5a81f,crawler:0xa9c92c,pickup:0x83bd8c,scooter:0x5fb4b0,bicycle:0x2f8f92}
-export function vehicle(id:VehicleId,color=paint[id],who=0,fine=true) {
+const riders=[{id:'cyclist',shirt:0xeee2c8,skin:0xe9ae7f},{id:'mum',shirt:0xf2c6b8,skin:0xf6c89f},{id:'dad',shirt:0xe8713a,skin:0xb97a50}] as {id:FolkId;shirt:number;skin:number;hair?:number}[]
+/** Who sits on a scooter or bicycle, and how. The caller has the figure modelled and hands it to `vehicle`. */
+export function riderOf(id:VehicleId,who:number):{id:FolkId;pose:Pose;shirt:number;skin:number;hair:number;at:T.Matrix4}|undefined {
+  if (id!=='scooter' && id!=='bicycle') return
+  const list=id==='scooter'?drivers:riders,rider=list[who%list.length]
+  return {hair:folk.find(p=>p.id===rider.id)!.hairs[0],...rider,pose:id==='scooter'?'ride':'cycle',at:id==='scooter'?place(0,.735,-.20):place(0,.905,-.25)}
+}
+export function vehicle(id:VehicleId,color=paint[id],who=0,figure?:T.BufferGeometry) {
   const s=new Sculpt(),k=kit(s,0,0)
   if (id==='van') van(k,color)
   else if (id==='crawler') crawler(k,color)
   else if (id==='pickup') pickup(k,color)
-  else if (id==='scooter') scooter(k,s,color,who,fine)
-  else {
-    bicycle(s,0,0,-Math.PI/2,color,0)
-    const rider=[{id:'cyclist',shirt:0xeee2c8,skin:0xe9ae7f},{id:'mum',shirt:0xf2c6b8,skin:0xf6c89f},{id:'boy',shirt:0xe8713a,skin:0xb97a50}][who%3] as {id:FolkId;shirt:number;skin:number}
-    addFigure(s,rider.id==='boy'?'dad':rider.id,'cycle',place(0,.905,-.25),rider,fine)
-  }
+  else if (id==='scooter') scooter(k,color,who)
+  else bicycle(s,0,0,-Math.PI/2,color,0)
+  const rider=riderOf(id,who)
+  if (rider && figure) addFigure(s,figure,rider.at,rider)
   const mesh=s.mesh(id==='scooter'||id==='bicycle'?matte({vertexColors:true}):rimToon({vertexColors:true}))
   mesh.name=id
   return mesh

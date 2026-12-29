@@ -1,5 +1,6 @@
 import * as T from 'three'
-import {folk,folkGeometry,prepareFolk,type Folk,type FolkId,type Pose} from '../assets/characters/folk'
+import {folk,type Folk,type FolkId,type Pose} from '../assets/characters/people'
+import {delivered,order,type Step} from './modeller'
 import {Sculpt,seeded,tube,v} from './sculpt'
 import {contactShadows,matte,rimToon,softShadow} from './vfx'
 
@@ -63,8 +64,8 @@ function crowdMaterial(person:Folk,shoulder:number,pose:Pose) {
   return material
 }
 
-/** Draws any number of animated onlookers, one draw call for each kind and pose. Yields between them, because each takes a while to model. */
-export function* addSpectators(group:T.Group,seats:Seat[],fine:boolean,shadow=fine):Generator<void> {
+/** Draws any number of animated onlookers, one draw call for each kind and pose. */
+export function* addSpectators(group:T.Group,seats:Seat[],fine:boolean,shadow=fine):Generator<Step> {
   const random=seeded(57),cast:{seat:Seat;id:FolkId}[]=[]
   seats.forEach((seat,i)=>{
     let pick=i*7+Math.floor(random()*3)
@@ -81,11 +82,12 @@ export function* addSpectators(group:T.Group,seats:Seat[],fine:boolean,shadow=fi
     contact.setMatrixAt(i,patch.matrix)
   })
   if (standing.length) group.add(contact)
-  for (const person of folk) for (const pose of ['sit','ground','stand'] as Pose[]) {
+  const parties=folk.flatMap(person=>(['sit','ground','stand'] as Pose[]).flatMap(pose=>{
     const own=cast.filter(({seat,id})=>id===person.id && pose===(!seat.seated||id==='puppy'?'stand':seat.y<.05?'ground':'sit'))
-    if (!own.length) continue
-    yield* prepareFolk(person,pose,fine,false)
-    const geometry=folkGeometry(person,pose,fine,false)
+    return own.length?[{person,pose,own,made:order({kind:'folk',id:person.id,pose,fine,close:false})}]:[]
+  }))
+  for (const {person,pose,own,made} of parties) {
+    const geometry=yield* delivered(made)
     const shirt=new Float32Array(own.length*3),skin=shirt.slice(),hair=shirt.slice(),mood=new Float32Array(own.length*4)
     const shoulder=person.shoulder-(pose==='stand'?0:person.hip-(pose==='sit'?.10:.09))
     const mesh=new T.InstancedMesh(geometry,crowdMaterial(person,shoulder,pose),own.length)

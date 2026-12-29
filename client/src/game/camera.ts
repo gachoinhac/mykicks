@@ -3,9 +3,7 @@ import {formats} from '../../../shared/formats'
 import {clamp} from '../../../shared/physics'
 import type {Match} from '../../../shared/types'
 import type {ReplayCameraShot} from './goalReplay'
-/** 'steady' and 'wide' hold still until the ball nears the edge of the picture; 'auto' and 'close' chase it. */
-export const cameraModes=['steady','wide','auto','close'] as const
-export type CameraMode=typeof cameraModes[number]
+import type {CameraMode} from './cameraModes'
 export class BallCamera {
   readonly lens = new T.PerspectiveCamera(40,1,.1,250)
   mode:CameraMode='steady'

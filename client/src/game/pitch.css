@@ -21,8 +21,8 @@
   font: 900 .72rem/1.2 system-ui, sans-serif;
 }
 .edge-arrow { display: inline-block; }
-/* Evening sky until the pitch is ready to be drawn. */
-#world { background: linear-gradient(#3f9fd2, #ffd592 58%, #7f9a45 58%, #5f7d38); }
+/* Sky and grass, coloured like the pitch that will soon cover them. */
+#world { background: linear-gradient(#c1d3dd, #e3e0d7 46%, #8f9b3c 46%, #7a912a); }
 .game-canvas { opacity: 0; transition: opacity .45s; }
 .game-canvas.drawn { opacity: 1; }
 .pitch-loading {

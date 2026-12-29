@@ -1,8 +1,9 @@
 import * as T from 'three'
 import type {Pitch} from '../../../shared/formats'
 import type {Venue} from '../../../shared/types'
-import {folk,folkGeometry,prepareFolk,type Folk,type FolkId} from '../assets/characters/folk'
-import {vehicle,vehicleHalf,type VehicleId} from '../assets/venues/vehicles'
+import {folk,type Folk,type FolkId} from '../assets/characters/people'
+import {riderOf,vehicle,vehicleHalf,type VehicleId} from '../assets/venues/vehicles'
+import {delivered,order,type Step} from './modeller'
 import {climate} from './nature'
 import {seeded} from './sculpt'
 import {contactShadows,matte,rimToon} from './vfx'
@@ -117,24 +118,30 @@ export class StreetLife {
   }
 
   /** Models everybody and everything, with a pause after each piece. Run it to the end before `update`. */
-  *build():Generator<void> {
+  *build():Generator<Step> {
     const {layout,random,f,venue,fine}=this
     for (const {z,count} of layout.walks) for (let i=0;i<(fine?count:Math.ceil(count*.6));i++) {
       const dir=random()<.5?-1:1,speed=.95+random()*.65
       this.walkers.push({x:(random()*2-1)*this.reach,z:z+(random()-.5)*1.3,lane:z+(random()-.5)*1.3,dir,speed,pace:speed,phase:random()*6,turn:dir*Math.PI/2,cheer:0,watch:0,delay:-1,seed:random()})
     }
-    yield* this.buildWalkers(fine)
+    // Everybody is asked for at once, so that the next is under way while one joins the scene.
+    const walkers=this.orderWalkers()
+    const rider=(kind:VehicleId,who:number)=>{ const figure=riderOf(kind,who);return figure&&order({kind:'folk',id:figure.id,pose:figure.pose,fine,close:fine}) }
+    const drivers=layout.cars.map((kind,i)=>layout.lanes?rider(kind,i>>1):undefined)
+    const cyclists=Array.from({length:layout.cyclists.count},(_,i)=>rider('bicycle',i)!)
+    yield* this.buildWalkers(walkers,fine)
     if (layout.lanes) {
       const gap=[-this.reach-8,-this.reach*.1]
       for (const [i,kind] of layout.cars.entries()) {
-        const dir=i%2?-1:1,root=vehicle(kind,paints[i%paints.length],i>>1,fine),half=vehicleHalf[kind]
+        const figure=drivers[i]&&(yield* delivered(drivers[i]!))
+        const dir=i%2?-1:1,root=vehicle(kind,paints[i%paints.length],i>>1,figure),half=vehicleHalf[kind]
         this.group.add(root)
         this.vehicles.push({root,x:gap[i%2]+Math.floor(i/2)*(this.reach*2+16)/Math.ceil(layout.cars.length/2),lane:layout.lanes![dir>0?0:1],dir,cruise:kind==='scooter'?7.8:kind==='pickup'?5.6:kind==='crawler'?6.2:7,speed:5,half,tilt:0})
         yield
       }
     }
-    for (let i=0;i<layout.cyclists.count;i++) {
-      this.addCyclist(layout.cyclists.z,i,fine)
+    for (const [i,made] of cyclists.entries()) {
+      this.addCyclist(layout.cyclists.z,i,yield* delivered(made))
       yield
     }
     this.addBirds(venue==='waterfront'?9:7)
@@ -142,15 +149,19 @@ export class StreetLife {
   }
   private layout:Layout
 
-  private *buildWalkers(fine:boolean):Generator<void> {
+  private orderWalkers() {
+    const stature=this.walkers.map((_,i)=>passers[i%passers.length])
+    return folk.flatMap(person=>{
+      const own=stature.flatMap((id,i)=>id===person.id?[i]:[])
+      return own.length?[{person,own,made:order({kind:'folk',id:person.id,pose:'stand',fine:false,close:false})}]:[]
+    })
+  }
+  private *buildWalkers(walkers:ReturnType<StreetLife['orderWalkers']>,fine:boolean):Generator<Step> {
     this.contact=contactShadows(this.walkers.length)
     this.group.add(this.contact)
-    const still=new T.Matrix4(),tint=new T.Color(),stature=this.walkers.map((_,i)=>passers[i%passers.length])
-    for (const person of folk) {
-      const own=stature.flatMap((id,i)=>id===person.id?[i]:[])
-      if (!own.length) continue
-      yield* prepareFolk(person,'stand',false)
-      const geometry=folkGeometry(person,'stand',false),{look,shadow}=walkerMaterials(person,this.places,this.gaits),mesh=new T.InstancedMesh(geometry,look,own.length)
+    const still=new T.Matrix4(),tint=new T.Color()
+    for (const {person,own,made} of walkers) {
+      const geometry=yield* delivered(made),{look,shadow}=walkerMaterials(person,this.places,this.gaits),mesh=new T.InstancedMesh(geometry,look,own.length)
       for (const [name,list] of [['iShirt',person.shirts],['iSkin',person.skins],['iHair',person.hairs]] as const) {
         geometry.setAttribute(name,new T.InstancedBufferAttribute(Float32Array.from(own.flatMap(()=>tint.set(list[Math.floor(this.random()*list.length)]).toArray())),3))
       }
@@ -164,8 +175,8 @@ export class StreetLife {
     }
   }
 
-  private addCyclist(z:number,i:number,fine:boolean) {
-    const root=vehicle('bicycle',[0x2f8f92,0xf2b63d,0xd9493c][i%3],i,fine),dir=i%2?-1:1
+  private addCyclist(z:number,i:number,figure:T.BufferGeometry) {
+    const root=vehicle('bicycle',[0x2f8f92,0xf2b63d,0xd9493c][i%3],i,figure),dir=i%2?-1:1
     root.position.z=z+dir*.35
     root.rotation.set(0,dir*Math.PI/2,0,'YXZ')
     this.group.add(root)

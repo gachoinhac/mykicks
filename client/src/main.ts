@@ -2,12 +2,11 @@ import {buttons, formatIds, idle, type Action, type Format, type InputState, typ
 import {formats} from '../../shared/formats'
 import {hz, makeMatch, step, virtualMatchTicks, watchingGoal} from '../../shared/physics'
 import {botInputs} from '../../server/src/botAI'
-import {GameScene} from './game/scene'
-import {cameraModes,type CameraMode} from './game/camera'
+import {Stage} from './game/stage'
+import {cameraModes,type CameraMode} from './game/cameraModes'
 import {screenDocument,shell} from './platform/shell'
 import {readSetting,saveSetting} from './platform/settings'
 import {GoalReplay} from './game/goalReplay'
-import {setClubCosmetic} from './game/rig'
 import {Controller} from './input/controller'
 import {readGamepad} from './input/gamepad'
 import {ClientNet} from './net/clientNet'
@@ -65,13 +64,10 @@ ui.el('highlights').onclick=()=>{
 }
 registerOrientation()
 
-let game:GameScene
-try {
-  game=new GameScene(ui.el('world'))
-} catch (error) {
+const game=new Stage(ui.el('world'),error=>{
   ui.status('Cần WebGL để hiển thị sân 3D. Thử bật tăng tốc đồ họa trong trình duyệt.')
-  throw error
-}
+  console.error(error)
+})
 
 type Mode='keys'|'2p'|'gamepad'|'touch'
 let format:Format='3v3'
@@ -119,13 +115,11 @@ function refreshCareer() {
   drills.forEach((drill,index)=>{drillSelect.options[index].text=`${String(index+1).padStart(2,'0')} · ${drill[0]} ${'★'.repeat(profile.drillStars[index])}${'☆'.repeat(3-profile.drillStars[index])}`})
 }
 refreshCareer()
-setClubCosmetic(profile.equipped)
-game.setBallStyle(profile.equipped)
-game.setTrailStyle(profile.equipped)
+game.set('setStyle',profile.equipped)
 ui.el<HTMLSelectElement>('cosmetic').onchange=e=>{
   const selected=(e.currentTarget as HTMLSelectElement).value
   if (!profile.unlocked.includes(selected)) return
-  profile.equipped=selected;setClubCosmetic(selected);game.setBallStyle(selected);game.setTrailStyle(selected);saveProfile(profile);refreshCareer()
+  profile.equipped=selected;game.set('setStyle',selected);saveProfile(profile);refreshCareer()
 }
 ui.el('training-open').onclick=()=>{ui.el('training-panel').hidden=!ui.el('training-panel').hidden;ui.el('club-panel').hidden=true}
 ui.el('club-open').onclick=()=>{ui.el('club-panel').hidden=!ui.el('club-panel').hidden;ui.el('training-panel').hidden=true}
@@ -137,7 +131,7 @@ ui.el('training-start').onclick=()=>{
 }
 ui.el<HTMLSelectElement>('difficulty').onchange=e=>difficulty=(e.currentTarget as HTMLSelectElement).value as Difficulty
 
-installUpdates(ui.el('updates'),()=>state==='local'||state==='online'||state==='connecting')
+installUpdates(ui.el('updates'),()=>state==='local'||state==='online'||state==='connecting',()=>game.finished(lastRendered))
 mode.value=selectedMode
 controller.setMode(selectedMode)
 controller.setTouchOverlay(touchOverlay.checked)
@@ -281,7 +275,7 @@ atmosphere.addEventListener('close',refresh)
 const daylight=ui.el<HTMLSelectElement>('daylight')
 daylight.onchange=()=>{
   night=daylight.value==='night'
-  game.setNight(night)
+  game.set('setNight',night)
   updateAtmosphere()
 }
 function updateAtmosphere() {
@@ -337,7 +331,7 @@ ui.el('settings').onclick=()=>{
 const camera=ui.el<HTMLSelectElement>('camera')
 function setCamera(mode:CameraMode) {
   camera.value=mode
-  game.setCamera(mode)
+  game.set('setCamera',mode)
   saveSetting('camera',mode)
 }
 camera.onchange=()=>setCamera(camera.value as CameraMode)
@@ -355,10 +349,10 @@ window.addEventListener('keydown',e=>{
 const music=ui.el<HTMLInputElement>('music')
 music.onchange=()=>game.setMusic(music.checked)
 const formationBoard=ui.el<HTMLSelectElement>('formation-board')
-formationBoard.onchange=()=>game.setFormationBoard(formationBoard.value as 'kickoff'|'always'|'off')
+formationBoard.onchange=()=>game.set('setFormationBoard',formationBoard.value as 'kickoff'|'always'|'off')
 const weather=ui.el<HTMLSelectElement>('weather')
 weather.onchange=()=>{
-  game.setWeather(weather.value as 'clear'|'rain'|'snow')
+  game.set('setWeather',weather.value as 'clear'|'rain'|'snow')
   updateAtmosphere()
 }
 mode.onchange=()=>{
@@ -411,7 +405,7 @@ onLanguageChange(()=>{
 let previous=performance.now()
 let secondPlayer:number|null=null
 const venue=ui.el<HTMLSelectElement>('venue')
-venue.onchange=()=>game.setVenue(venue.value as 'park'|'street'|'waterfront')
+venue.onchange=()=>game.set('setVenue',venue.value as 'park'|'street'|'waterfront')
 let remainder=0
 const once=()=>{
   if (modeFinished) {
@@ -439,7 +433,7 @@ const once=()=>{
       state='online'
       if (online.match) {
         venue.value=online.match.venue
-        game.setVenue(online.match.venue)
+        game.set('setVenue',online.match.venue)
       }
       player=online.player
       lastEvent=online.match?.event?.id??0
@@ -460,7 +454,7 @@ const once=()=>{
       }
     }
   }
-  // Nobody can see the pitch yet, so the match has not begun.
+  // The players are not on the pitch yet, so the match has not begun.
   if (state!=='local' || !game.ready(local)) return
   const humans=new Map<number,InputState>()
   const primaryInput=input??idle
@@ -584,9 +578,9 @@ function frame(now:number) {
   const canReview=replay.library.length>0 && (state!=='online' || live.pause>0 || live.remainingTicks===0)
   ui.el('highlights').hidden=!canReview
   document.documentElement.classList.toggle('reviewing',Boolean(highlight))
-  game.setSecondPlayer(secondary)
+  game.set('setSecondPlayer',secondary)
   game.render(highlight??lastRendered,player,elapsed,!playing&&!highlight,highlight?replay.cameraShot:undefined)
-  document.documentElement.classList.toggle('building',!game.ready(lastRendered))
+  document.documentElement.classList.toggle('building',state!=='lobby'&&!game.ready(lastRendered))
   const runner=lastRendered.players[player]
   if (runner) controller.energy(runner.stamina,runner.tired)
   ui.score(lastRendered,state==='local'||state==='online'?virtualClockRate:1)
@@ -619,4 +613,4 @@ function frame(now:number) {
   requestAnimationFrame(frame)
 }
 requestAnimationFrame(frame)
-if (import.meta.env.DEV) Object.assign(window,{__kicks:{game,replay,online,match:()=>local}})
+if (import.meta.env.DEV) Object.assign(window,{__kicks:{get game() {return game.scene},replay,online,match:()=>local}})

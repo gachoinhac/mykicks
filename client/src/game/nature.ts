@@ -40,6 +40,7 @@ function cookieTexture() {
         const x=cx+Math.cos(a)*d,y=cy+Math.sin(a)*d
         g.fillStyle='rgba(0,0,0,.62)'
         for (const ox of [-256,0,256]) for (const oy of [-256,0,256]) {
+          if (Math.abs(x+ox-128)>140 || Math.abs(y+oy-128)>140) continue
           g.beginPath()
           g.ellipse(x+ox,y+oy,r*1.5,r,a,0,6.3)
           g.fill()

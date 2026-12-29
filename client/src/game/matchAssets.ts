@@ -6,6 +6,7 @@ import {rimToon,underfoot} from './vfx'
 
 const navyPanel=[30,58,74],creamPanel=[255,249,232],seamTone=[58,66,74]
 /** Classic 32-panel ball, painted from the true truncated-icosahedron layout. */
+/** Works the panels out row by row: `paint` has to run to its end before the ball is shown. */
 function ballTexture() {
   const width=1024,height=512
   const canvas=document.createElement('canvas')
@@ -24,40 +25,44 @@ function ballTexture() {
   const pentagons=unique(new T.IcosahedronGeometry(1)),hexagons=unique(new T.DodecahedronGeometry(1))
   // Face distances of a truncated icosahedron, relative to its circumradius.
   const panels=Float64Array.from([...pentagons.map(p=>[p.x,p.y,p.z,1/.9393,1]),...hexagons.map(p=>[p.x,p.y,p.z,1/.9150,0])].flat())
-  for (let y=0;y<height;y++) {
-    const polar=(y+.5)/height*Math.PI,ring=Math.sin(polar),dy=Math.cos(polar)
-    for (let x=0;x<width;x++) {
-      const a=(x+.5)/width*Math.PI*2,dx=-Math.cos(a)*ring,dz=Math.sin(a)*ring
-      let best=0,second=0,dark=0
-      for (let k=0;k<panels.length;k+=5) {
-        const d=(dx*panels[k]+dy*panels[k+1]+dz*panels[k+2])*panels[k+3]
-        if (d>best) {second=best;best=d;dark=panels[k+4]}
-        else if (d>second) second=d
-      }
-      const gap=best-second,i=(y*width+x)*4
-      const seam=T.MathUtils.smoothstep(gap,.004,.013),puff=.90+.10*T.MathUtils.smoothstep(gap,.0,.07)
-      const tone=dark?navyPanel:creamPanel
-      for (let k=0;k<3;k++) image.data[i+k]=T.MathUtils.lerp(seamTone[k],tone[k]*puff,seam)
-      image.data[i+3]=255
-    }
-  }
-  g.putImageData(image,0,0)
   const texture=new T.CanvasTexture(canvas)
   texture.colorSpace=T.SRGBColorSpace
   texture.anisotropy=8
-  return texture
+  function* paint():Generator<void> {
+    for (let y=0;y<height;y++) {
+      if (y%32===31) yield
+      const polar=(y+.5)/height*Math.PI,ring=Math.sin(polar),dy=Math.cos(polar)
+      for (let x=0;x<width;x++) {
+        const a=(x+.5)/width*Math.PI*2,dx=-Math.cos(a)*ring,dz=Math.sin(a)*ring
+        let best=0,second=0,dark=0
+        for (let k=0;k<panels.length;k+=5) {
+          const d=(dx*panels[k]+dy*panels[k+1]+dz*panels[k+2])*panels[k+3]
+          if (d>best) {second=best;best=d;dark=panels[k+4]}
+          else if (d>second) second=d
+        }
+        const gap=best-second,i=(y*width+x)*4
+        const seam=T.MathUtils.smoothstep(gap,.004,.013),puff=.90+.10*T.MathUtils.smoothstep(gap,.0,.07)
+        const tone=dark?navyPanel:creamPanel
+        for (let k=0;k<3;k++) image.data[i+k]=T.MathUtils.lerp(seamTone[k],tone[k]*puff,seam)
+        image.data[i+3]=255
+      }
+    }
+    g.putImageData(image,0,0)
+    texture.needsUpdate=true
+  }
+  return {texture,paint}
 }
 
 export function football() {
   const group=new T.Group()
   const geometry=new T.SphereGeometry(.33,32,24)
-  const material=new T.MeshStandardMaterial({map:ballTexture(),roughness:.38})
+  const {texture:map,paint}=ballTexture(),material=new T.MeshStandardMaterial({map,roughness:.38})
   const shell=new T.Mesh(geometry,material)
   shell.castShadow=true
   const outline=new T.Mesh(geometry,new T.MeshBasicMaterial({color:0x1b2026,side:T.BackSide}))
   outline.scale.setScalar(1.075)
   group.add(shell,outline)
-  return {group,material}
+  return {group,material,paint:paint()}
 }
 
 function netTexture() {

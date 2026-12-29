@@ -43,9 +43,30 @@ function packCharacters(): Plugin {
   }
 }
 
+/** Names the menu's files in the page itself, so they are on their way before the first script has run. */
+function hurryMenu(): Plugin {
+  return {
+    name: 'mykicks-hurry-menu',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(_html, {bundle}) {
+        const menu = Object.values(bundle ?? {}).find(file => file.type === 'chunk' && file.name === 'main' && file.isDynamicEntry)
+        if (menu?.type !== 'chunk') return
+        const styles = [...menu.viteMetadata?.importedCss ?? []]
+        return [
+          ...[menu.fileName,...menu.imports].map(file => ({tag:'link',attrs:{rel:'modulepreload',crossorigin:true,href:`./${file}`},injectTo:'head' as const})),
+          ...styles.map(file => ({tag:'link',attrs:{rel:'preload',as:'style',crossorigin:true,href:`./${file}`},injectTo:'head' as const})),
+        ]
+      },
+    },
+  }
+}
+
 export default defineConfig({
   base: './',
-  plugins: [packCharacters(),versionServiceWorker()],
+  plugins: [packCharacters(),hurryMenu(),versionServiceWorker()],
+  worker: {format:'es',plugins:() => [packCharacters()]},
   server: {
     port: 5197,
     strictPort: true,
