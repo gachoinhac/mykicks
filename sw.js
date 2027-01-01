@@ -1,5 +1,5 @@
-const CACHE = 'mykicks-shell-9d638d2256b68625'
-const BUILD_ASSETS = ["assets/kit-badges-v1-cseUr5nE.webp","assets/sidelines-v1-CJL0_uiA.webp","assets/main-BMANF8Q0.css","assets/index--7StiVvb.js","assets/main-0vi2zhpu.js","assets/scene-Bi0Z-oMt.js","assets/web-DGxHYJ6V.js","assets/soundWorker-G61SGEjM.js","assets/baker-BwW2DX2s.js","assets/barista-B9P1RAtB.js","assets/bin-DWRg6uDD.js","assets/bo-uUeVy6xA.js","assets/boy-na-bfF05.js","assets/cyclist-B52ohVtt.js","assets/dad-nYdye1vF.js","assets/dat-P7EUh2hG.js","assets/girl-BSfG80yL.js","assets/grandma-YWGWmo0r.js","assets/grandpa-DFWSPaki.js","assets/khoa-BFmojW_f.js","assets/long-Ddrj6x69.js","assets/mum-CDsSpjA5.js","assets/my-C77oRzSr.js","assets/na-BDYa5Zg3.js","assets/su-D5F5r4Z4.js","assets/ti-B8gZwz_D.js","assets/vy-CHY6lw48.js","assets/grandpa-agyH1puV.js","assets/grandma-Dh1bsYhQ.js","assets/dad-DB1HyH0w.js","assets/mum-XQMFlLkp.js","assets/boy-IVsLo-69.js","assets/girl-Ck9b5HFi.js","assets/baker-HuLhZ7Wt.js","assets/barista-FWSJbWOq.js","assets/cyclist-CMFRMQev.js","assets/puppy-DGJ_UlFj.js","assets/modelWorker-Ds-r8yaV.js"]
+const CACHE = 'mykicks-shell-293d7a7c17a213d5'
+const BUILD_ASSETS = ["assets/latin-ext-900-italic-CFRcnxm_.woff2","assets/latin-ext-700-normal-A86rlJMT.woff2","assets/vietnamese-500-normal-OvNia1WD.woff2","assets/latin-ext-500-normal-CwDDkBJj.woff2","assets/vietnamese-700-normal-C1BG9BsE.woff2","assets/vietnamese-900-italic-Bo13ayUk.woff2","assets/latin-500-normal-Dw5FC5br.woff2","assets/latin-700-normal-D_gegr5N.woff2","assets/latin-900-italic-iBpSQZ9o.woff2","assets/park-BFfC4A87.webp","assets/street-DMch8fas.webp","assets/waterfront-DNon4zRw.webp","assets/kit-badges-v1-cseUr5nE.webp","assets/sidelines-v1-CJL0_uiA.webp","assets/main-CUMkzue8.css","assets/index-C7sSGDU8.js","assets/main-BfU_RnnC.js","assets/scene-D2Fj3LdM.js","assets/web-CioiWFWm.js","assets/soundWorker-G61SGEjM.js","assets/baker-BwW2DX2s.js","assets/barista-B9P1RAtB.js","assets/bin-DWRg6uDD.js","assets/bo-uUeVy6xA.js","assets/boy-na-bfF05.js","assets/cyclist-B52ohVtt.js","assets/dad-nYdye1vF.js","assets/dat-P7EUh2hG.js","assets/girl-BSfG80yL.js","assets/grandma-YWGWmo0r.js","assets/grandpa-DFWSPaki.js","assets/khoa-BFmojW_f.js","assets/long-Ddrj6x69.js","assets/mum-CDsSpjA5.js","assets/my-C77oRzSr.js","assets/na-BDYa5Zg3.js","assets/su-D5F5r4Z4.js","assets/ti-B8gZwz_D.js","assets/vy-CHY6lw48.js","assets/grandpa-agyH1puV.js","assets/grandma-Dh1bsYhQ.js","assets/dad-DB1HyH0w.js","assets/mum-XQMFlLkp.js","assets/boy-IVsLo-69.js","assets/girl-Ck9b5HFi.js","assets/baker-HuLhZ7Wt.js","assets/barista-FWSJbWOq.js","assets/cyclist-CMFRMQev.js","assets/puppy-DGJ_UlFj.js","assets/modelWorker-Ds-r8yaV.js"]
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
@@ -43,7 +43,7 @@ self.addEventListener('fetch', event => {
     const cached = await cache.match(request)
     if (cached) return cached
     const response = await fetch(request)
-    if (response.ok && /\.(js|css|png|webmanifest|wav|glb)$/.test(url.pathname)) await cache.put(request,response.clone())
+    if (response.ok && /\.(js|css|png|webmanifest|wav|glb|woff2|webp)$/.test(url.pathname)) await cache.put(request,response.clone())
     return response
   })())
 })
