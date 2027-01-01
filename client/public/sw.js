@@ -43,7 +43,7 @@ self.addEventListener('fetch', event => {
     const cached = await cache.match(request)
     if (cached) return cached
     const response = await fetch(request)
-    if (response.ok && /\.(js|css|png|webmanifest|wav|glb)$/.test(url.pathname)) await cache.put(request,response.clone())
+    if (response.ok && /\.(js|css|png|webmanifest|wav|glb|woff2|webp)$/.test(url.pathname)) await cache.put(request,response.clone())
     return response
   })())
 })

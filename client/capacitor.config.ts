@@ -4,7 +4,7 @@ const config: CapacitorConfig = {
   appId: 'com.mykicks.arcade',
   appName: 'myKicks',
   webDir: 'dist',
-  backgroundColor: '#172c28',
+  backgroundColor: '#17273d',
 }
 
 export default config

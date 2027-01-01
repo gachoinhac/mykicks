@@ -1,10 +1,5 @@
 /** Hand-drawn icon set. Every icon sits on a 32 grid, uses round ink strokes and takes its colour from the text. */
 const shapes={
-  shot:'<path d="M3 10h7M2 16h6M4 22h6"/><circle cx="20" cy="16" r="9"/><path class="solid" d="m20 11.5 4.2 3-1.6 5h-5.2l-1.6-5z"/><path d="M20 7.2v4M28.4 13.4l-4 1.2M25.4 23l-2.6-3.4M14.6 23l2.6-3.4M11.6 13.4l4 1.2"/>',
-  pass:'<circle class="solid" cx="6" cy="22" r="3.6"/><path d="M11 21c5-1 9-4 13-10"/><path d="m16.500 10.500 8.500-1.500.5 8.500"/>',
-  chip:'<circle class="solid" cx="6" cy="25" r="3.4"/><path d="M7 19C9 5 23 3 25 21"/><path d="m19.500 17 5.700 5.500 4-6.700"/>',
-  thru:'<path d="M10 5v7M10 20v7M20 5v4M20 23v4"/><path d="M3 16h24"/><path d="m21 10 6.500 6-6.500 6"/>',
-  dash:'<path class="solid" d="M18.500 2 7 18h7.500L12 30 25 12.500h-7.800z"/>',
   sound:'<path class="solid" d="M4 12h5l8-6v20l-8-6H4z"/><path d="M21.500 11.500c2.600 2.500 2.600 6.500 0 9M25.500 8c4.600 4.500 4.600 11.500 0 16"/>',
   mute:'<path class="solid" d="M4 12h5l8-6v20l-8-6H4z"/><path d="m22 12 7 8M29 12l-7 8"/>',
   sun:'<circle class="solid" cx="16" cy="16" r="5.500"/><path d="M16 3v4M16 25v4M3 16h4M25 16h4M6.800 6.800l2.800 2.800M22.400 22.400l2.800 2.800M25.200 6.800l-2.800 2.800M9.600 22.400l-2.800 2.800"/>',
@@ -27,6 +22,9 @@ const shapes={
   arrowBack:'<path d="M28 17c-7-2.500-14-2.500-22-.5"/><path d="M14 7.500 5 16.500l10 8"/>',
   arrowOn:'<path d="M4 17c7-2.500 14-2.500 22-.5"/><path d="m18 7.500 9 9-10 8"/>',
   next:'<path d="m12 5 11 11-11 11"/>',
+  star:'<path class="solid" d="m16 3 4 8.500 9.200 1.200-6.700 6.400 1.700 9.200L16 23.800l-8.200 4.500 1.700-9.200-6.700-6.400 9.200-1.200z"/>',
+  lock:'<path d="M10 14V10a6 6 0 0 1 12 0v4"/><path class="solid" d="M7 14h18v14H7z"/>',
+  tick:'<path d="m6 17 7 7L26 9"/>',
 } as const
 export type IconName=keyof typeof shapes
 

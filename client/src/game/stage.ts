@@ -7,7 +7,7 @@ import type {GameScene} from './scene'
 import type {WeatherMode} from './weather'
 import './pitch.css'
 
-type Settings={setCamera:CameraMode;setNight:boolean;setStyle:string;setWeather:WeatherMode;setFormationBoard:FormationMode;setSecondPlayer:number|null;setVenue:Venue}
+type Settings={setCamera:CameraMode;setNight:boolean;setStyle:string;setWeather:WeatherMode;setFormationBoard:FormationMode;setSecondPlayer:number|null;setVenue:Venue;setPhotoFrame:{left:number;right:number;top:number;bottom:number}}
 
 /**
  * Stands where the 3D pitch will be, so that the menu works before a line of the 3D code has arrived.

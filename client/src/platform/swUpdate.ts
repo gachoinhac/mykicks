@@ -10,6 +10,7 @@ export function installUpdates(host:HTMLElement,isPlaying:()=>boolean,settled:()
   const message = document.createElement('span')
   const button = document.createElement('button')
   button.type = 'button'
+  button.className = 'button'
   banner.append(message,button)
   host.append(banner)
   let waiting: ServiceWorker | null = null
@@ -19,9 +20,10 @@ export function installUpdates(host:HTMLElement,isPlaying:()=>boolean,settled:()
     button.textContent=t('Cập nhật')
     if (!waiting) return
     const playing = isPlaying()
-    banner.hidden = false
+    // Nothing can be done about it during a match, so it waits for the lobby.
+    banner.hidden = playing
     button.disabled = playing || reload
-    message.textContent = t(playing ? 'Có bản mới. Bạn có thể cập nhật khi rời trận.' : 'Bản mới đã sẵn sàng.')
+    message.textContent = t('Bản mới đã sẵn sàng.')
   }
   onLanguageChange(refresh)
   button.addEventListener('click',() => {

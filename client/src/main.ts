@@ -1,40 +1,39 @@
-import {buttons, formatIds, idle, type Action, type Format, type InputState, type Match} from '../../shared/types'
+import {buttons, formatIds, idle, type Action, type Format, type InputState, type Match, type Venue} from '../../shared/types'
 import {formats} from '../../shared/formats'
 import {hz, makeMatch, step, virtualMatchTicks, watchingGoal} from '../../shared/physics'
 import {botInputs} from '../../server/src/botAI'
 import {Stage} from './game/stage'
 import {cameraModes,type CameraMode} from './game/cameraModes'
 import {screenDocument,shell} from './platform/shell'
-import {readSetting,saveSetting} from './platform/settings'
+import {savedChoice,savedNumber,savedSwitch,saveSetting,saveSwitch} from './platform/settings'
 import {GoalReplay} from './game/goalReplay'
-import {Controller} from './input/controller'
-import {readGamepad} from './input/gamepad'
+import {GoalLog} from './game/goalLog'
+import {Controller,type InputMode} from './input/controller'
+import {readGamepad,startPressed} from './input/gamepad'
+import {actionArt} from './input/touchArt'
 import {ClientNet} from './net/clientNet'
 import {registerOrientation} from './platform/orientation'
 import {pulse} from './platform/haptics'
 import {installUpdates} from './platform/swUpdate'
-import {notebook} from './ui/notebook'
+import {career} from './ui/career'
+import {choice,toggle} from './ui/choice'
+import {clock,halfOf,notebook,playerName,type KeyRow} from './ui/notebook'
 import {replayControls} from './ui/replayControls'
 import {drills,loadProfile,level,xpInLevel,claimDaily,saveProfile,type Difficulty} from './game/progression'
-import {onLanguageChange,t} from './ui/i18n'
+import {getLanguage,onLanguageChange,setLanguage,t,type Language} from './ui/i18n'
 import {setIcon} from './ui/icons'
-import './ui/style.css'
-import './ui/paper.css'
-import {classmate} from './assets/characters/roster'
+import {actionHints,actionNames,actionOrder,callouts,cameraNames,teamNames,venueNames} from './ui/labels'
+import './ui/fonts.css'
+import './ui/ui.css'
 
-const ui=notebook(document.querySelector('#app')!)
-const mode=ui.el<HTMLSelectElement>('mode')
+const app=document.querySelector<HTMLElement>('#app')!
+const ui=notebook(app)
 const controls=ui.el<HTMLDialogElement>('controls')
-const atmosphere=ui.el<HTMLDialogElement>('atmosphere')
-const touchOverlay=ui.el<HTMLInputElement>('touch-overlay')
-touchOverlay.checked=true
-const stick=ui.el<HTMLSelectElement>('stick')
-const size=ui.el<HTMLInputElement>('size')
-const join=ui.el<HTMLFormElement>('join')
-const inputCode=join.querySelector('input')!
+const friends=ui.el<HTMLDialogElement>('friends')
 const controller=new Controller(ui.el('touch'))
 const online=new ClientNet()
 const replay=new GoalReplay()
+const goals=new GoalLog()
 const refreshReplay=replayControls(ui.el,replay,()=>askSkip())
 function closeReplay() {
   replay.skip()
@@ -46,374 +45,486 @@ function askSkip() {
   if (state==='online' && online.match && watchingGoal(online.match)) online.voteSkip()
   else closeReplay()
 }
-const autoSkips=[ui.el<HTMLInputElement>('auto-skip'),ui.el<HTMLInputElement>('auto-skip-setting')]
-let autoSkip=readSetting('autoSkip')==='on'
-for (const box of autoSkips) {
-  box.checked=autoSkip
-  box.onchange=()=>{
-    autoSkip=box.checked
-    for (const other of autoSkips) other.checked=autoSkip
-    saveSetting('autoSkip',autoSkip?'on':'off')
-    box.blur()
-    if (autoSkip && replay.visible) askSkip()
-  }
-}
-ui.el('highlights').onclick=()=>{
-  if (replay.visible) askSkip()
-  else replay.open(-1)
-}
+ui.el('highlights').onclick=()=>replay.open(-1)
 registerOrientation()
 
 const game=new Stage(ui.el('world'),error=>{
-  ui.status('Cần WebGL để hiển thị sân 3D. Thử bật tăng tốc đồ họa trong trình duyệt.')
+  ui.toast(t('Cần WebGL để hiển thị sân 3D. Thử bật tăng tốc đồ họa trong trình duyệt.'),60_000)
   console.error(error)
 })
 
-type Mode='keys'|'2p'|'gamepad'|'touch'
-let format:Format='3v3'
-let state: 'lobby'|'local'|'connecting'|'online'='lobby'
-let local=makeMatch(format)
-let selectedMode:Mode=matchMedia('(pointer: coarse)').matches?'touch':'keys'
-let night=false
-let muted=false
+const clockRate=6
+let format:Format=savedChoice('format',formatIds,'3v3')
+let venue:Venue=savedChoice('venue',['park','street','waterfront'],'park')
+let state:'lobby'|'local'|'connecting'|'online'='lobby'
+let local=makeMatch(format,venue)
 let lastEvent=0
 let calloutUntil=0
 let speaker:number|undefined
 let fallback=false
 let lastRendered:Match=local
 let player=formats[format].count-1
-let pendingBinding:{slot:number;action:Action;button:HTMLButtonElement}|null=null
+let secondPlayer:number|null=null
 const profile=loadProfile()
-let difficulty:Difficulty='street'
 let training:number|null=null
-let trainingDone=false
+/** Stars earned in the drill being practised, 0 until it is done. */
+let trainingStars=0
 let trainingComboStep=0
 let trainingStartedAt=0
 let lastProgressEvent=0
-let recordedRound=0
 let modeFinished=false
+let finishedAt=0
 let resultRecorded=false
-const virtualClockRate=6
-let matchDurationTicks=30*60*hz/virtualClockRate
 let halftimeAnnounced=false
-let onlineHalfRound=0
+let onlineRound=0
+/** When play goes on after a pause. Zero while nothing is counting down. */
+let countdownUntil=0
+const beat=650
+/** Experience from this match, by where it came from. */
+let earned={match:0,win:0,goals:0,goalCount:0,skills:0,drill:0,daily:0}
+/** Clips from earlier matches, so the result only offers this one's goals. */
+let olderClips=new Set(replay.library)
 
-function refreshCareer() {
-  ui.el('career-level').textContent=`LV ${level(profile)}`
-  ui.el('career-xp').style.width=`${xpInLevel(profile)/250*100}%`
-  ui.el('career-stats').textContent=`${profile.xp} XP · ${profile.wins} thắng · ${profile.goals} bàn`
-  const badges=[profile.goals>=1?'First Goal':null,profile.bicycle>=1?'Bicycle Specialist':null,profile.wins>=5?'Five Wins':null,profile.goals>=10?'Goal Machine':null].filter(Boolean)
-  ui.el('achievement-list').textContent=`🏅 ${badges.length?badges.join(' · '):'Chưa có huy hiệu'}\n⚽ ${profile.goals} bàn · 🚲 ${profile.bicycle} Bicycle Kick · 🎯 ${profile.passes} chuyền · 🥇 ${profile.chips} CHIP`
-  ui.el('season-rank').textContent=`Season ${profile.season} · ${profile.seasonPoints} điểm · Hạng ${profile.seasonPoints>=500?'Vàng':profile.seasonPoints>=200?'Bạc':'Đồng'}`
-  ui.el('collection').textContent=`Bộ sưu tập đã mở: ${profile.unlocked.join(', ')}`
-  const cosmetic=ui.el<HTMLSelectElement>('cosmetic')
-  const choices=[['classic-kit','Classic Kit'],['sunset-ball','Sunset Ball'],['champion-kit','Champion Kit · 10 bàn'],['neon-boots','Neon Boots · 250 XP'],['gold-trail','Gold Trail · Daily']]
-  cosmetic.replaceChildren(...choices.map(([id,label])=>{const option=new Option(label,id);option.disabled=!profile.unlocked.includes(id);return option}))
-  cosmetic.value=profile.equipped
-  ui.el('daily-task').textContent=`Daily: Ghi 3 bàn (${Math.min(3,profile.dailyProgress)}/3) · Thưởng 100 XP + Gold Trail${profile.lastDaily===new Date().toISOString().slice(0,10)?' · Đã nhận':''}`
-  const drillSelect=ui.el<HTMLSelectElement>('drill')
-  drills.forEach((drill,index)=>{drillSelect.options[index].text=`${String(index+1).padStart(2,'0')} · ${drill[0]} ${'★'.repeat(profile.drillStars[index])}${'☆'.repeat(3-profile.drillStars[index])}`})
-}
-refreshCareer()
+const club=career(app,profile,action=>controller.keyName(action),id=>{
+  profile.equipped=id
+  game.set('setStyle',id)
+  saveProfile(profile)
+})
 game.set('setStyle',profile.equipped)
-ui.el<HTMLSelectElement>('cosmetic').onchange=e=>{
-  const selected=(e.currentTarget as HTMLSelectElement).value
-  if (!profile.unlocked.includes(selected)) return
-  profile.equipped=selected;game.set('setStyle',selected);saveProfile(profile);refreshCareer()
-}
-ui.el('training-open').onclick=()=>{ui.el('training-panel').hidden=!ui.el('training-panel').hidden;ui.el('club-panel').hidden=true}
-ui.el('club-open').onclick=()=>{ui.el('club-panel').hidden=!ui.el('club-panel').hidden;ui.el('training-panel').hidden=true}
-ui.el<HTMLSelectElement>('drill').onchange=e=>{const index=Number((e.currentTarget as HTMLSelectElement).value);ui.el('drill-description').textContent=drills[index][1]}
-ui.el('training-start').onclick=()=>{
-  training=Number(ui.el<HTMLSelectElement>('drill').value);trainingDone=false;trainingStartedAt=performance.now()
-  ui.status(`Training ${String(training+1).padStart(2,'0')}: ${drills[training][0]} · Hoàn thành mục tiêu để nhận 3 sao.`)
-  startLocal()
-}
-ui.el<HTMLSelectElement>('difficulty').onchange=e=>difficulty=(e.currentTarget as HTMLSelectElement).value as Difficulty
+installUpdates(ui.el('updates'),()=>state!=='lobby',()=>game.finished(lastRendered))
 
-installUpdates(ui.el('updates'),()=>state==='local'||state==='online'||state==='connecting',()=>game.finished(lastRendered))
-mode.value=selectedMode
-controller.setMode(selectedMode)
-controller.setTouchOverlay(touchOverlay.checked)
-ui.showMatch(false,false,[])
-const hints=():[string,string][]=>selectedMode==='2p'
-  ?[['WASD','Teal'],['F G H T','Shot · Pass · Chip · Thru'],['↑ ← ↓ →','Orange'],['J K L I','Shot · Pass · Chip · Thru']]
-  :selectedMode==='gamepad'
-    ?[['L-STICK',t('Di chuyển')],['A','Pass'],['B','Shot'],['LB','Chip'],['RB','Dash'],['LT','Thru']]
-    :[['WASD',t('Di chuyển')],['J','Shot'],['K','Pass'],['L','Chip'],['SHIFT','Dash'],['I','Thru']]
+// ---- Choices, all kept for the next visit
+const difficulty=choice<Difficulty>(app,'difficulty',savedChoice('difficulty',['rookie','street','champions'],'street'),value=>saveSetting('difficulty',value))
+choice<Format>(app,'format',format,value=>{
+  format=value
+  saveSetting('format',value)
+  local=makeMatch(format,venue)
+  player=formats[format].count-1
+})
+const venueChoice=choice<Venue>(app,'venue',venue,value=>{
+  venue=value
+  saveSetting('venue',value)
+  game.set('setVenue',value)
+})
+game.set('setVenue',venue)
+const daylight=choice<'day'|'night'>(app,'daylight',savedChoice('daylight',['day','night'],'day'),value=>{
+  saveSetting('daylight',value)
+  game.set('setNight',value==='night')
+})
+game.set('setNight',daylight.value==='night')
+const weather=choice<'clear'|'rain'|'snow'>(app,'weather',savedChoice('weather',['clear','rain','snow'],'clear'),value=>{
+  saveSetting('weather',value)
+  game.set('setWeather',value)
+})
+game.set('setWeather',weather.value)
+const board=choice<'kickoff'|'always'|'off'>(app,'board',savedChoice('board',['kickoff','always','off'],'kickoff'),value=>{
+  saveSetting('board',value)
+  game.set('setFormationBoard',value)
+})
+game.set('setFormationBoard',board.value)
+const camera=choice<CameraMode>(app,'camera',savedChoice('camera',cameraModes,'steady'),setCamera)
+function setCamera(mode:CameraMode) {
+  saveSetting('camera',mode)
+  game.set('setCamera',mode)
+}
+setCamera(camera.value)
+function nextCamera() {
+  camera.set(cameraModes[(cameraModes.indexOf(camera.value)+1)%cameraModes.length])
+  setCamera(camera.value)
+  ui.say(t(cameraNames[camera.value]))
+  calloutUntil=performance.now()+1100
+}
+ui.el('view').onclick=nextCamera
+choice<Language>(app,'language',getLanguage(),setLanguage)
+
+const autoSkip=toggle(app,'autoSkip',savedSwitch('autoSkip',false),on=>{
+  saveSwitch('autoSkip',on)
+  ;(document.activeElement as HTMLElement|null)?.blur()
+  if (on && replay.visible) askSkip()
+})
+const sound=toggle(app,'sound',savedSwitch('sound',true),on=>{
+  saveSwitch('sound',on)
+  syncSound()
+})
+function syncSound() {
+  const button=ui.el('mute'),name=t(sound.on?'Tắt âm thanh':'Bật âm thanh')
+  game.setMuted(!sound.on)
+  setIcon(button,sound.on?'sound':'mute')
+  button.setAttribute('aria-pressed',String(!sound.on))
+  button.setAttribute('aria-label',name)
+  button.title=name
+}
+ui.el('mute').onclick=()=>{
+  sound.set(!sound.on)
+  saveSwitch('sound',sound.on)
+  syncSound()
+}
+syncSound()
+const music=toggle(app,'music',savedSwitch('music',true),on=>{
+  saveSwitch('music',on)
+  game.setMusic(on)
+})
+game.setMusic(music.on)
+const capture=toggle(app,'capture',savedSwitch('capture',true),on=>{
+  saveSwitch('capture',on)
+  controller.setKeyCapture(on)
+})
+controller.setKeyCapture(capture.on)
+const overlay=toggle(app,'overlay',savedSwitch('overlay',false),on=>{
+  saveSwitch('overlay',on)
+  controller.setTouchOverlay(on)
+  refresh()
+})
+controller.setTouchOverlay(overlay.on)
+const size=ui.el<HTMLInputElement>('size')
+size.value=String(savedNumber('size',44,76,54))
+const stick=choice<'left'|'right'>(app,'stick',savedChoice('stick',['left','right'],'left'),value=>{
+  saveSetting('stick',value)
+  syncTouch()
+})
+size.oninput=()=>{
+  saveSetting('size',size.value)
+  syncTouch()
+}
+function syncTouch() { controller.setTouchOptions(stick.value,Number(size.value)) }
+syncTouch()
+
+const device=choice<InputMode>(app,'device',savedChoice('device',['keys','2p','gamepad','touch'],matchMedia('(pointer: coarse)').matches?'touch':'keys'),value=>{
+  saveSetting('device',value)
+  useDevice(value)
+})
+function useDevice(mode:InputMode) {
+  device.set(mode)
+  controller.setMode(mode)
+  showBindings()
+  refresh()
+}
+// A laptop with a touch screen shows the pad when it is touched and the keys when one is pressed.
+window.addEventListener('pointerdown',event=>{
+  if (event.pointerType==='touch' && device.value==='keys' && inMatch() && !controls.open) useDevice('touch')
+},true)
+window.addEventListener('keydown',event=>{
+  if (device.value==='touch' && inMatch() && !controls.open && !event.ctrlKey && !event.metaKey && !event.altKey && controller.knowsKey(event.code)) useDevice('keys')
+},true)
+
+const fullscreenHost=screenDocument()
+const fullscreenRoot=fullscreenHost.documentElement as HTMLElement & {webkitRequestFullscreen?:()=>void}
+const fullscreenDocument=fullscreenHost as Document & {webkitFullscreenElement?:Element;webkitExitFullscreen?:()=>void}
+function fullElement() { return fullscreenHost.fullscreenElement??fullscreenDocument.webkitFullscreenElement }
+const fullscreen=toggle(app,'fullscreen',false,async()=>{
+  const expanded=document.documentElement.classList
+  try {
+    if (fullElement()) {
+      if (fullscreenHost.exitFullscreen) await fullscreenHost.exitFullscreen()
+      else fullscreenDocument.webkitExitFullscreen?.()
+    } else if (expanded.contains('expanded-game')) expanded.remove('expanded-game')
+    else if (fullscreenRoot.requestFullscreen && fullscreenHost.fullscreenEnabled) await fullscreenRoot.requestFullscreen()
+    else if (fullscreenRoot.webkitRequestFullscreen) fullscreenRoot.webkitRequestFullscreen()
+    else expanded.add('expanded-game')
+  } catch {
+    if (!fullElement()) expanded.toggle('expanded-game')
+  }
+  syncFullscreen()
+})
+function syncFullscreen() { fullscreen.set(Boolean(fullElement())||document.documentElement.classList.contains('expanded-game')) }
+fullscreenHost.addEventListener('fullscreenchange',syncFullscreen)
+fullscreenHost.addEventListener('webkitfullscreenchange',syncFullscreen)
+
+// ---- What is on screen
+function inMatch() { return state==='local'||state==='online' }
+function keyRows():KeyRow[] {
+  const key=(slot:number)=>(action:Action)=>controller.keyName(action,slot)
+  if (device.value==='2p') return [{team:0,move:'WASD',key:key(0)},{team:1,move:'↑ ← ↓ →',key:key(1)}]
+  return [{move:device.value==='gamepad'?t('Cần trái'):'WASD',key:key(0)}]
+}
 function syncTurn() {
   const button=ui.el('turn'),phone=shell()
-  button.hidden=!phone?.upright || state==='lobby' || state==='connecting'
+  button.hidden=!phone?.upright
   button.setAttribute('aria-pressed',String(Boolean(phone?.turned)))
 }
 if (shell()) shell()!.onchange=syncTurn
 ui.el('turn').onclick=()=>shell()?.toggle()
-const refresh=()=>{
-  const active=state==='local'||state==='online'
-  const canPlay=active&&!controls.open&&!atmosphere.open
+function refresh() {
+  const active=inMatch()
   shell()?.setPlaying(active)
-  ui.el('view').hidden=!active
   syncTurn()
-  controller.setEnabled(canPlay)
-  ui.showMatch(active,canPlay&&(selectedMode==='touch'||touchOverlay.checked),hints())
+  controller.setEnabled(active && !controls.open && !modeFinished)
+  ui.el('lobby').hidden=active
+  ui.el('hints').hidden=controller.showsTouch
+  ui.el('touch').hidden=!active || !controller.showsTouch
+  ui.keyStrip(keyRows())
+  setIcon(ui.el('pause'),state==='online'?'settings':'pause')
+  const name=t(state==='online'?'Cài đặt':'Tạm dừng')
+  ui.el('pause').title=name
+  ui.el('pause').setAttribute('aria-label',name)
+  app.classList.toggle('playing',active)
 }
-touchOverlay.onchange=()=>{
-  controller.setTouchOverlay(touchOverlay.checked)
-  refresh()
-}
-const keyCapture=ui.el<HTMLInputElement>('key-capture')
-keyCapture.onchange=()=>controller.setKeyCapture(keyCapture.checked)
-const info=ui.el('match-note')
-info.tabIndex=0
-info.role='button'
-info.title=t('Sao chép mã phòng khi chơi online')
-const copyRoom=async()=>{
-  if (state!=='online'||!online.code) return
-  try { await navigator.clipboard.writeText(online.code) }
-  catch {
-    if (!controls.open) controls.showModal()
-    refresh()
-    const code=ui.el('room-code')
-    code.hidden=false
-    code.textContent=t('Mã phòng {code}',{code:online.code})
-  }
-}
-info.addEventListener('click',()=>void copyRoom())
-info.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' ') void copyRoom()})
+const framed=()=>game.set('setPhotoFrame',ui.photoFrame())
+const resized=new ResizeObserver(framed)
+for (const part of [app,...app.querySelectorAll('.dock,.headline,.result-card,.tools')]) resized.observe(part)
 
-function openLobby() {
+function resetMatch() {
   replay.reset()
-  online.disconnect()
-  state='lobby'
+  goals.reset()
   game.reset()
+  olderClips=new Set(replay.library)
+  earned={match:0,win:0,goals:0,goalCount:0,skills:0,drill:0,daily:0}
   fallback=false
   lastEvent=0
+  lastProgressEvent=0
   calloutUntil=0
-  ui.status('')
+  countdownUntil=0
   modeFinished=false
+  resultRecorded=false
+  halftimeAnnounced=false
+  trainingComboStep=0
+  trainingStars=0
+  secondPlayer=null
+}
+function openLobby() {
+  const page=training===null?'play':'training'
+  online.disconnect()
+  state='lobby'
+  resetMatch()
   training=null
-  local=makeMatch(format,venue.value as Match['venue'])
+  local=makeMatch(format,venue)
   lastRendered=local
   player=formats[format].count-1
-  secondPlayer=null
+  ui.status('')
+  club.open(page)
+  club.refresh()
   refresh()
-  ui.el('goal').hidden=true
 }
 function startLocal() {
-  replay.reset()
   online.disconnect()
   game.unlockAudio()
-  game.reset()
-  if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
-  fallback=false
-  local=makeMatch(format,venue.value as Match['venue'])
-  matchDurationTicks=virtualMatchTicks(format,virtualClockRate)
+  resetMatch()
+  ;(document.activeElement as HTMLElement|null)?.blur()
+  local=makeMatch(format,venue)
   player=formats[format].count-1
   if (training===0) {
     const trainee=local.players[player]
     local.ball.owner=null;local.ball.x=trainee.x+1.35;local.ball.z=trainee.z+.35;local.ball.lock=10
   }
-  secondPlayer=null
+  trainingStartedAt=performance.now()
   state='local'
-  lastEvent=0
-  lastProgressEvent=0
-  recordedRound=local.round
-  modeFinished=false
-  resultRecorded=false
-  halftimeAnnounced=false
-  trainingComboStep=0
-  calloutUntil=0
   refresh()
 }
-function connect(code?:string) {
-  replay.reset()
-  game.unlockAudio()
-  state='connecting'
-  modeFinished=false
-  onlineHalfRound=0
-  fallback=false
-  ui.status('Đang kết nối…')
-  if (code) online.join(code)
-  else online.create(format,venue.value as Match['venue'])
+ui.el('solo').onclick=()=>{
+  training=null
+  startLocal()
 }
-for (const button of document.querySelectorAll<HTMLButtonElement>('[data-format]')) button.onclick=()=>{
-  const choice=button.dataset.format
-  if (!formatIds.includes(choice as Format)) return
-  format=choice as Format
-  local=makeMatch(format,venue.value as Match['venue'])
-  player=formats[format].count-1
-  ui.select(format)
-}
-ui.el('solo').onclick=startLocal
-ui.el('home').onclick=openLobby
-function playOn() {
-  if (training!==null) {trainingDone=false;trainingStartedAt=performance.now()}
+ui.el('training-start').onclick=()=>{
+  training=club.drill
   startLocal()
 }
 ui.el('round-back').onclick=openLobby
-ui.el('round-next').onclick=playOn
-// Buttons still held from the last kick must be let go before the pad can choose.
-let padReady=false
-function padChoice() {
-  const pressed=readGamepad(0).buttons
-  if (!pressed) padReady=true
-  else if (padReady && pressed&buttons.pass) playOn()
-  else if (padReady && pressed&buttons.shot) openLobby()
+ui.el('round-next').onclick=startLocal
+const ownClips=()=>replay.library.filter(clip=>clip.kind==='goal' && !olderClips.has(clip))
+ui.el('round-review').onclick=()=>replay.open(replay.library.indexOf(ownClips()[0]))
+
+// ---- Rooms
+ui.el('friends-open').onclick=()=>{
+  ui.status('')
+  friends.showModal()
+}
+function connect(code?:string) {
+  game.unlockAudio()
+  resetMatch()
+  training=null
+  state='connecting'
+  onlineRound=0
+  ui.status('Đang kết nối…')
+  if (code) online.join(code)
+  else online.create(format,venue)
+  refresh()
 }
 ui.el('create').onclick=()=>connect()
-join.onsubmit=e=>{
-  e.preventDefault()
-  const code=inputCode.value.trim().toUpperCase()
+ui.el<HTMLFormElement>('join').onsubmit=event=>{
+  event.preventDefault()
+  const code=ui.el<HTMLInputElement>('join-code').value.trim().toUpperCase()
   if (!/^[A-Z2-9]{6}$/.test(code)) return ui.status('Mã phòng cần đủ 6 ký tự.')
   connect(code)
 }
-ui.el('night').onclick=()=>{
-  atmosphere.showModal()
-  refresh()
-}
-atmosphere.addEventListener('close',refresh)
-const daylight=ui.el<HTMLSelectElement>('daylight')
-daylight.onchange=()=>{
-  night=daylight.value==='night'
-  game.set('setNight',night)
-  updateAtmosphere()
-}
-function updateAtmosphere() {
-  const weather=ui.el<HTMLSelectElement>('weather').value
-  setIcon(ui.el('night'),weather==='rain'?'rain':weather==='snow'?'snow':night?'moon':'sun')
-}
-const fullscreen=ui.el<HTMLButtonElement>('fullscreen')
-const fullscreenHost=screenDocument()
-const fullscreenRoot=fullscreenHost.documentElement as HTMLElement & {webkitRequestFullscreen?:()=>void}
-const fullscreenDocument=fullscreenHost as Document & {webkitFullscreenElement?:Element;webkitExitFullscreen?:()=>void}
-function fullElement() { return fullscreenHost.fullscreenElement??fullscreenDocument.webkitFullscreenElement }
-function syncFullscreen() {
-  const active=Boolean(fullElement())||document.documentElement.classList.contains('expanded-game')
-  fullscreen.setAttribute('aria-pressed',String(active))
-  const name=t(active?'Thoát toàn màn hình':'Toàn màn hình')
-  fullscreen.title=name
-  fullscreen.setAttribute('aria-label',name)
-  setIcon(fullscreen,active?'close':'expand')
-}
-fullscreen.onclick=async()=>{
+friends.addEventListener('close',()=>{ if (state==='connecting') openLobby() })
+const copyRoom=async()=>{
+  if (state!=='online'||!online.code) return
   try {
-    if (fullElement()) {
-      if (fullscreenHost.exitFullscreen) await fullscreenHost.exitFullscreen()
-      else fullscreenDocument.webkitExitFullscreen?.()
-    } else if (document.documentElement.classList.contains('expanded-game')) {
-      document.documentElement.classList.remove('expanded-game')
-    } else if (fullscreenRoot.requestFullscreen && fullscreenHost.fullscreenEnabled) {
-      await fullscreenRoot.requestFullscreen()
-    } else if (fullscreenRoot.webkitRequestFullscreen) {
-      fullscreenRoot.webkitRequestFullscreen()
-    } else document.documentElement.classList.add('expanded-game')
-  } catch {
-    if (!fullElement()) document.documentElement.classList.toggle('expanded-game')
-  }
-  syncFullscreen()
+    await navigator.clipboard.writeText(online.code)
+    ui.toast(t('Đã chép mã phòng.'))
+  } catch { ui.toast(t('Mã phòng {code}',{code:online.code}),9000) }
 }
-fullscreenHost.addEventListener('fullscreenchange',syncFullscreen)
-fullscreenHost.addEventListener('webkitfullscreenchange',syncFullscreen)
-ui.el('mute').onclick=()=>{
-  muted=!muted
-  game.setMuted(muted)
-  setIcon(ui.el('mute'),muted?'mute':'sound')
-  ui.el('mute').setAttribute('aria-pressed',String(muted))
-  ui.el('mute').setAttribute('aria-label',t(muted?'Bật âm thanh':'Tắt âm thanh'))
-}
-ui.el('settings').onclick=()=>{
+ui.el('room-code').onclick=()=>void copyRoom()
+
+// ---- Pause and settings
+const stopped=()=>state==='local' && (controls.open || countdownUntil>0)
+function openSettings() {
+  if (controls.open) return
   game.unlockAudio()
+  countdownUntil=0
+  controls.dataset.from=state
+  ui.el('pause-title').textContent=t(state==='local'?'Tạm dừng':'Cài đặt')
+  const live=lastRendered
+  ui.el('pause-score').textContent=state==='online'
+    ?t('Trận online vẫn đang chạy.')
+    :t('{home} {score} {away}, còn {time}',{home:t(teamNames[0]),away:t(teamNames[1]),score:live.score.join('–'),time:clock(live.remainingTicks,clockRate)})
+  ui.el('restart').hidden=state==='online'
   ui.el('room-code').hidden=state!=='online'
-  ui.el('room-code').textContent=t('Mã phòng {code}',{code:online.code})
+  ui.el('room-code').textContent=t('Chép mã {code}',{code:online.code})
   controls.showModal()
+  showBindings()
   refresh()
 }
-const camera=ui.el<HTMLSelectElement>('camera')
-function setCamera(mode:CameraMode) {
-  camera.value=mode
-  game.set('setCamera',mode)
-  saveSetting('camera',mode)
+ui.el('pause').onclick=openSettings
+ui.el('settings').onclick=openSettings
+for (const id of ['resume','settings-close']) ui.el(id).onclick=()=>controls.close()
+controls.addEventListener('pointerdown',event=>{ if (event.target===controls && state==='lobby') controls.close() })
+ui.el('restart').onclick=()=>{
+  controls.close()
+  startLocal()
 }
-camera.onchange=()=>setCamera(camera.value as CameraMode)
-setCamera(cameraModes.find(mode=>mode===readSetting('camera'))??'steady')
-function nextCamera() {
-  setCamera(cameraModes[(cameraModes.indexOf(camera.value as CameraMode)+1)%cameraModes.length])
-  ui.say(t(camera.selectedOptions[0].text))
-  calloutUntil=performance.now()+1100
+ui.el('leave').onclick=()=>{
+  controls.close()
+  openLobby()
 }
-ui.el('view').onclick=nextCamera
-window.addEventListener('keydown',e=>{
-  if (e.code!=='KeyC' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || state!=='local'&&state!=='online' || controls.open || atmosphere.open || controller.uses('KeyC')) return
-  nextCamera()
+controls.addEventListener('close',()=>{
+  waiting=undefined
+  // Three beats to find the ball again. Not needed when nothing is moving anyway.
+  if (state==='local' && controls.dataset.from==='local' && local.tick && !modeFinished && !local.pause && !replay.active) countdownUntil=performance.now()+3*beat
+  controls.dataset.from=''
+  refresh()
 })
-const music=ui.el<HTMLInputElement>('music')
-music.onchange=()=>game.setMusic(music.checked)
-const formationBoard=ui.el<HTMLSelectElement>('formation-board')
-formationBoard.onchange=()=>game.set('setFormationBoard',formationBoard.value as 'kickoff'|'always'|'off')
-const weather=ui.el<HTMLSelectElement>('weather')
-weather.onchange=()=>{
-  game.set('setWeather',weather.value as 'clear'|'rain'|'snow')
-  updateAtmosphere()
-}
-mode.onchange=()=>{
-  selectedMode=mode.value as Mode
-  controller.setMode(selectedMode)
-  showRemaps()
-  refresh()
-}
-function setTouch(){controller.setTouchOptions(stick.value==='right'?'right':'left',Number(size.value))}
-stick.onchange=setTouch
-size.oninput=setTouch
-const remaps=ui.el('remaps')
-function showRemaps() {
-  pendingBinding=null
-  remaps.replaceChildren()
-  if (selectedMode!=='keys' && selectedMode!=='2p') return
-  const actions:Action[]=['shot','pass','chip','dash','thru']
-  for (let slot=0;slot<(selectedMode==='2p'?2:1);slot++) for (const action of actions) {
-    const button=document.createElement('button')
-    const label=(selectedMode==='2p'?(slot?'Orange ':'Teal '):'')+action.toUpperCase()
-    button.textContent=label
-    button.onclick=()=>{
-      if (pendingBinding) showRemaps()
-      const current=[...remaps.querySelectorAll('button')].find(b=>b.textContent===label)??button
-      pendingBinding={slot,action,button:current}
-      current.textContent=t('Nhấn phím…')
-    }
-    remaps.append(button)
+function openTab(name:string) {
+  for (const tab of controls.querySelectorAll<HTMLElement>('[data-tab]')) {
+    const on=tab.dataset.tab===name
+    tab.setAttribute('aria-selected',String(on))
+    tab.tabIndex=on?0:-1
+    ui.el('panel-'+tab.dataset.tab).hidden=!on
   }
 }
-window.addEventListener('keydown',e=>{
-  if (!controls.open || !pendingBinding || e.code==='Escape') return
-  e.preventDefault()
-  e.stopImmediatePropagation()
-  const {slot,action}=pendingBinding
-  controller.remap(slot,action,e.code)
-  showRemaps()
+const tabs=[...controls.querySelectorAll<HTMLElement>('[data-tab]')]
+tabs.forEach((tab,index)=>{
+  tab.onclick=()=>openTab(tab.dataset.tab!)
+  tab.onkeydown=event=>{
+    const move=event.key==='ArrowRight'?1:event.key==='ArrowLeft'?-1:0
+    if (!move) return
+    const next=tabs[(index+move+tabs.length)%tabs.length]
+    openTab(next.dataset.tab!)
+    next.focus()
+  }
+})
+openTab('input')
+
+/** The key button waiting for its new key. */
+let waiting:{slot:number;action:Action}|undefined
+function showBindings(message='') {
+  const mode=device.value,slots=mode==='2p'?[0,1]:mode==='keys'?[0]:[]
+  const move={keys:'WASD hoặc phím mũi tên','2p':'Xanh dùng WASD, Cam dùng phím mũi tên',gamepad:'Cần trái hoặc phím chữ thập',touch:'Kéo cần tròn trên màn hình'}[mode]
+  const row=(art:string,name:string,hint:string)=>{
+    const line=document.createElement('div')
+    line.className='binding'
+    line.innerHTML=art+'<b></b><span></span>'
+    line.querySelector('b')!.textContent=t(name)
+    line.lastElementChild!.textContent=t(hint)
+    return line
+  }
+  ui.el('bindings').replaceChildren(row('','Di chuyển',move),...actionOrder.map(action=>{
+    const line=row(actionArt(action),actionNames[action],actionHints[action])
+    for (const slot of slots) {
+      const button=document.createElement('button'),key=controller.keyName(action,slot),asking=waiting?.slot===slot && waiting.action===action
+      button.type='button'
+      button.className='button key-button'
+      button.textContent=asking?t('Nhấn phím…'):key
+      button.setAttribute('aria-pressed',String(asking))
+      button.setAttribute('aria-label',t('Đổi phím {action}, đang là {key}',{action:t(actionNames[action]),key}))
+      if (mode==='2p') button.dataset.team=String(slot)
+      button.onclick=()=>{
+        waiting=asking?undefined:{slot,action}
+        showBindings()
+        ui.el('bindings').querySelector<HTMLElement>('.key-button[aria-pressed="true"]')?.focus()
+      }
+      line.append(button)
+    }
+    if (mode==='gamepad') {
+      const cap=document.createElement('kbd')
+      cap.textContent=controller.keyName(action)
+      line.append(cap)
+    }
+    return line
+  }))
+  ui.el('binding-foot').hidden=!slots.length
+  ui.el('binding-note').textContent=message?t(message):t('Bấm vào một phím để đổi.')
+  ui.el('touch-options').hidden=mode!=='touch' && !overlay.on
+  ui.el('overlay-option').hidden=mode==='touch'
+  ui.el('capture-option').hidden=!slots.length
+  club.choose(club.drill)
+}
+ui.el('binding-reset').onclick=()=>{
+  controller.resetKeys()
+  waiting=undefined
+  showBindings('Đã về phím mặc định.')
+  refresh()
+}
+window.addEventListener('keydown',event=>{
+  if (!controls.open || !waiting) return
+  event.preventDefault()
+  event.stopImmediatePropagation()
+  const {slot,action}=waiting
+  waiting=undefined
+  const done=event.code==='Escape' || controller.remap(slot,action,event.code)
+  showBindings(done?'':'Phím này đang dùng để di chuyển. Chọn phím khác.')
+  const buttonsShown=[...ui.el('bindings').querySelectorAll<HTMLElement>('.key-button')]
+  buttonsShown[actionOrder.indexOf(action)*(device.value==='2p'?2:1)+slot]?.focus()
 },true)
-controls.addEventListener('close',()=>{showRemaps();refresh()})
-showRemaps()
+window.addEventListener('keydown',event=>{
+  if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || !inMatch() || controls.open || replay.visible || modeFinished) return
+  if (event.code==='KeyC' && !controller.uses('KeyC')) nextCamera()
+  if (event.code==='Escape' || event.code==='KeyP' && !controller.uses('KeyP')) {
+    event.preventDefault()
+    openSettings()
+  }
+})
+showBindings()
+club.open('play')
 refresh()
 onLanguageChange(()=>{
-  syncFullscreen()
-  info.title=t('Sao chép mã phòng khi chơi online')
-  ui.el('mute').setAttribute('aria-label',t(muted?'Bật âm thanh':'Tắt âm thanh'))
-  ui.el('room-code').textContent=t('Mã phòng {code}',{code:online.code})
-  if (pendingBinding) pendingBinding.button.textContent=t('Nhấn phím…')
+  syncSound()
+  showBindings()
+  refresh()
+  resultShown=''
 })
 
+// ---- Play
 let previous=performance.now()
-let secondPlayer:number|null=null
-const venue=ui.el<HTMLSelectElement>('venue')
-venue.onchange=()=>game.set('setVenue',venue.value as 'park'|'street'|'waterfront')
 let remainder=0
+// Buttons still held from the last kick must be let go before the pad can choose.
+let padReady=false
+let startHeld=false
+function padChoice() {
+  const pressed=readGamepad(0).buttons
+  if (!pressed) padReady=true
+  else if (padReady && pressed&buttons.pass) startLocal()
+  else if (padReady && pressed&buttons.shot) openLobby()
+}
+function padPause() {
+  const held=device.value==='gamepad' && startPressed()
+  if (held && !startHeld) {
+    if (controls.open) controls.close()
+    else if (inMatch() && !replay.visible && !modeFinished) openSettings()
+  }
+  startHeld=held
+}
+function announce(text:string,now=performance.now()) {
+  ui.say(text)
+  calloutUntil=now+2200
+}
 const once=()=>{
   if (modeFinished) {
-    if (selectedMode==='gamepad' && !replay.active && !controls.open && !atmosphere.open) padChoice()
+    if (device.value==='gamepad' && !replay.active && !controls.open && !ui.el('result').hidden) padChoice()
     return
   }
   padReady=false
-  if (state==='local' && replay.active) {
+  if (stopped() || state==='local' && replay.active) {
     controller.sample()
     return
   }
@@ -421,31 +532,36 @@ const once=()=>{
   const input=(replay.active||lastRendered.pause>0)&&sampled?{...idle,seq:sampled.seq}:sampled
   if (state==='connecting'||state==='online') {
     online.update(input??{x:0,z:0,buttons:0,seq:0})
-    if (state==='online' && online.match && online.match.remainingTicks>0 && online.match.remainingTicks<=virtualMatchTicks(online.match.format)/2 && onlineHalfRound!==online.match.round) {
-      onlineHalfRound=online.match.round
-      ui.say('HẾT HIỆP 1 · BẮT ĐẦU HIỆP 2')
-      ui.el('action-callout').hidden=false
-      calloutUntil=performance.now()+2600
+    const match=online.match
+    if (state==='online' && match && match.round!==onlineRound) {
+      onlineRound=match.round
+      halftimeAnnounced=halfOf(match)===2
+      olderClips=new Set(replay.library)
+    }
+    if (state==='online' && match && match.remainingTicks>0 && !halftimeAnnounced && halfOf(match)===2) {
+      halftimeAnnounced=true
+      announce(t('Hết hiệp 1'))
     }
     if (online.status==='connected' && state==='connecting' && online.player!==null) {
       game.reset()
-      if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
       state='online'
-      if (online.match) {
-        venue.value=online.match.venue
-        game.set('setVenue',online.match.venue)
+      friends.close()
+      ;(document.activeElement as HTMLElement|null)?.blur()
+      if (match) {
+        venueChoice.set(match.venue)
+        game.set('setVenue',match.venue)
       }
       player=online.player
-      lastEvent=online.match?.event?.id??0
+      lastEvent=match?.event?.id??0
       refresh()
     } else if (online.status==='offline') {
-      const wasPlaying=state==='online'
-      const previousMatch=online.match
       const reason=online.error
-      if (wasPlaying && previousMatch) {
-        local=structuredClone(previousMatch)
+      if (state==='online' && match) {
+        local=structuredClone(match)
         state='local'
         fallback=true
+        resultRecorded=false
+        lastProgressEvent=local.event?.id??0
         refresh()
       } else {
         state='lobby'
@@ -460,59 +576,51 @@ const once=()=>{
   const primaryInput=input??idle
   humans.set(player,primaryInput)
   let secondaryInput=idle
-  if (selectedMode==='2p' || selectedMode==='gamepad' && [...(navigator.getGamepads?.()??[])].filter(p=>p?.connected).length>1) {
+  if (device.value==='2p' || device.value==='gamepad' && [...(navigator.getGamepads?.()??[])].filter(p=>p?.connected).length>1) {
     const count=formats[local.format].count
     secondPlayer??=local.players[player].team===0?count*2-1:count-1
     secondaryInput=controller.sample(1)
     humans.set(secondPlayer,secondaryInput)
   } else secondPlayer=null
   const previousRemaining=local.remainingTicks
-  step(local,botInputs(local,humans,difficulty))
-  if (previousRemaining>0 && local.remainingTicks===0) {
-    recordResult()
-    modeFinished=true
-    controller.setEnabled(false)
-    ui.say(local.finishReason==='firstToFive'?'FIRST TO 5 · KẾT THÚC ROUND!':'HẾT GIỜ · FULL TIME')
-    ui.el('action-callout').hidden=false
-    calloutUntil=performance.now()+3000
-  }
-  if (!halftimeAnnounced && previousRemaining>matchDurationTicks/2 && local.remainingTicks<=matchDurationTicks/2 && local.remainingTicks>0) {
+  step(local,botInputs(local,humans,difficulty.value))
+  goals.record(local)
+  if (!halftimeAnnounced && local.remainingTicks>0 && halfOf(local)===2) {
     halftimeAnnounced=true
-    ui.say('HẾT HIỆP 1 · BẮT ĐẦU HIỆP 2')
-    ui.el('action-callout').hidden=false
-    calloutUntil=performance.now()+2600
+    announce(t('Hết hiệp 1'))
   }
   if (local.event && local.event.id>lastProgressEvent) {
     lastProgressEvent=local.event.id
     const event=local.event
     const mine=event.team===local.players[player].team
-    if (mine && event.kind==='goal') {profile.goals++;profile.xp+=15;profile.dailyProgress++}
-    if (mine && event.kind==='bicycle') {profile.bicycle++;profile.xp+=35}
-    if (mine && event.kind==='pass') {profile.passes++;profile.xp+=2}
-    if (mine && event.kind==='chip') {profile.chips++;profile.xp+=3}
-    if (mine && training===7 && !trainingDone) {
-      const combo=['pass','thru','shot']
-      if (event.kind===combo[trainingComboStep]) {
-        trainingComboStep++
-        if (trainingComboStep===combo.length) finishTraining()
-        else ui.status(`Combo ${trainingComboStep}/3 · tiếp tục ${combo[trainingComboStep].toUpperCase()}`)
-      }
-    } else if (mine && training!==null && !trainingDone && training>=2) {
+    const earn=(part:'goals'|'skills',xp:number)=>{
+      profile.xp+=xp
+      earned[part]+=xp
+    }
+    if (mine && event.kind==='goal') {profile.goals++;profile.dailyProgress++;earned.goalCount++;earn('goals',15)}
+    if (mine && event.kind==='bicycle') {profile.bicycle++;earn('skills',35)}
+    if (mine && event.kind==='pass') {profile.passes++;earn('skills',2)}
+    if (mine && event.kind==='chip') {profile.chips++;earn('skills',3)}
+    if (mine && training===7 && !trainingStars) {
+      if (event.kind===combo[trainingComboStep] && ++trainingComboStep===combo.length) finishTraining()
+    } else if (mine && training!==null && !trainingStars && training>=2) {
       const expected=['pass','thru','chip','shot','shot','bicycle'][training-2]
       if (event.kind===expected) finishTraining()
     }
-    if (claimDaily(profile)) ui.status('Daily Challenge hoàn thành! Đã nhận 100 XP và Gold Trail.')
-    saveProfile(profile);refreshCareer()
-    if (Math.max(...local.score)>=5) {
-      modeFinished=true;controller.setEnabled(false)
-      recordResult()
-      ui.say('FIRST TO 5 · KẾT THÚC ROUND!')
-      ui.el('action-callout').hidden=false
-      calloutUntil=performance.now()+3000
+    if (claimDaily(profile)) {
+      earned.daily+=100
+      ui.toast(t('Xong thử thách ngày! Nhận 100 XP và Vệt bóng vàng.'),4500)
     }
+    saveProfile(profile)
   }
-  if (training===0 && !trainingDone && local.ball.owner===player) finishTraining()
-  if (training===1 && !trainingDone && (primaryInput.buttons&8)!==0 && Math.hypot(local.players[player].vx,local.players[player].vz)>5) finishTraining()
+  if (previousRemaining>0 && local.remainingTicks===0) {
+    recordResult()
+    modeFinished=true
+    finishedAt=performance.now()
+    controller.setEnabled(false)
+  }
+  if (training===0 && !trainingStars && local.ball.owner===player) finishTraining()
+  if (training===1 && !trainingStars && (primaryInput.buttons&8)!==0 && Math.hypot(local.players[player].vx,local.players[player].vz)>5) finishTraining()
   const receiver=local.ball.owner===null?undefined:local.players[local.ball.owner]
   if (receiver && !receiver.keeper && !local.pause) {
     if (receiver.team===local.players[player].team && receiver.id!==player) {
@@ -524,48 +632,91 @@ const once=()=>{
     }
   }
 }
+const combo=['pass','thru','shot'] as const
 function finishTraining() {
-  if (training===null||trainingDone) return
-  trainingDone=true
+  if (training===null||trainingStars) return
   const elapsed=(performance.now()-trainingStartedAt)/1000
-  const stars:1|2|3=elapsed<=15?3:elapsed<=35?2:1
-  profile.drillStars[training]=Math.max(profile.drillStars[training],stars)
-  const reward=stars*25
-  profile.xp+=reward;profile.seasonPoints+=stars*10
+  trainingStars=elapsed<=15?3:elapsed<=35?2:1
+  profile.drillStars[training]=Math.max(profile.drillStars[training],trainingStars)
+  const reward=trainingStars*25
+  earned.drill+=reward
+  profile.xp+=reward;profile.seasonPoints+=trainingStars*10
   if (training===8 && !profile.unlocked.includes('bicycle-legend')) profile.unlocked.push('bicycle-legend')
-  saveProfile(profile);refreshCareer()
-  ui.status(`Hoàn thành Training ${training+1}: ${drills[training][0]} · ${stars} sao · +${reward} XP`)
+  saveProfile(profile)
 }
 function recordResult() {
   if (resultRecorded) return
   resultRecorded=true
-  const won=local.score[0]>local.score[1]
-  profile.wins+=Number(won);profile.xp+=40+Number(won)*40
-  profile.seasonPoints+=local.score[0]*10+Number(won)*30
-  saveProfile(profile);refreshCareer()
+  const mine=local.players[player].team
+  const won=local.score[mine]>local.score[mine===0?1:0]
+  earned.match=40
+  earned.win=Number(won)*40
+  profile.wins+=Number(won);profile.xp+=earned.match+earned.win
+  profile.seasonPoints+=local.score[mine]*10+Number(won)*30
+  saveProfile(profile)
+}
+
+let resultShown=''
+/** The result card, once the whistle has been heard and any replay is over. */
+function showResult(match:Match,now:number,watching:boolean) {
+  const over=state==='local'?modeFinished && now-finishedAt>1400:state==='online' && match.restartTicks>0
+  const key=over && !watching?`${match.round} ${match.tick>0} ${ownClips().length}`:''
+  const wait=ui.el('next-round')
+  if (key && state==='online') wait.textContent=t('Trận mới sau {seconds} giây',{seconds:Math.ceil(match.restartTicks/hz)})
+  if (key===resultShown) return Boolean(key)
+  resultShown=key
+  wait.hidden=state!=='online'
+  ui.el('round-next').hidden=state==='online'
+  ui.showResult(key?{
+    match,goals:goals.goals,rate:clockRate,venue:venueNames[match.venue],clips:ownClips().length,
+    xp:state==='online'?undefined:{level:level(profile),inLevel:xpInLevel(profile),parts:[
+      ['Trận',earned.match],['thắng',earned.win],['{count} bàn',earned.goals,earned.goalCount],['kỹ thuật',earned.skills],['bài tập',earned.drill],['thử thách ngày',earned.daily]]},
+  }:undefined)
+  framed()
+  if (key && state==='local' && !matchMedia('(pointer: coarse)').matches) ui.el('round-next').focus({preventScroll:true})
+  return Boolean(key)
+}
+function showNote() {
+  if (state==='online') {
+    if (online.status==='reconnecting') ui.note(t('Đang kết nối lại…'))
+    else ui.note(t('Phòng {code}',{code:online.code}),t('Chép mã'),()=>void copyRoom())
+  } else if (fallback) ui.note(t('Mất kết nối. Đang chơi với máy.'))
+  else if (training===null) ui.note('')
+  else {
+    const {name,task}=drills[training]
+    if (trainingStars) ui.note(t('Xong bài {name}: {stars} sao, +{xp} XP',{name:t(name),stars:trainingStars,xp:trainingStars*25}),t('Chọn bài khác'),openLobby)
+    else if (training===7 && trainingComboStep) ui.note(t('{name}: giờ tới {action}',{name:t(name),action:t(actionNames[combo[trainingComboStep]])}))
+    else ui.note(`${t(name)}: ${t(task)}`)
+  }
 }
 function frame(now:number) {
   // The first frame can carry a time from before this module loaded, and springs blow up on negative steps.
   const elapsed=Math.min(.1,Math.max(0,(now-previous)/1000))
   previous=now
+  padPause()
+  if (countdownUntil && performance.now()>=countdownUntil) countdownUntil=0
+  const count=ui.el('countdown'),left=Math.ceil((countdownUntil-performance.now())/beat)
+  count.hidden=!countdownUntil
+  if (countdownUntil && count.textContent!==String(left)) count.textContent=String(left)
   remainder+=elapsed
   while (remainder>=1/hz) {once();remainder-=1/hz}
-  if (state==='local'||state==='lobby'||state==='connecting') lastRendered=local
-  if (state==='online') lastRendered=online.draw()??lastRendered
+  if (state!=='online') lastRendered=local
+  else lastRendered=online.draw()??lastRendered
   const secondary=state==='local'?secondPlayer:null
-  const playing=state==='local'||state==='online'
+  const playing=inMatch()
   const live=state==='online'?online.match??lastRendered:lastRendered
   // Online play cannot wait, so a replay gives way as soon as the ball is live again.
   if (state==='online' && replay.active && !live.pause && live.remainingTicks>0) replay.skip()
   if (playing) replay.record(live,state==='online')
-  if (autoSkip && state==='online' && replay.active && !replay.engaged) {
+  if (state==='online') goals.record(live)
+  if (autoSkip.on && state==='online' && replay.active && !replay.engaged) {
     online.voteSkip()
     replay.skip()
   }
   const wasReplaying=replay.active
-  let highlight=replay.draw(elapsed)
+  let highlight=replay.draw(stopped()?0:elapsed)
   // Offline the goal gets its short celebration, then play restarts without the clip.
-  if (autoSkip && replay.visible && !replay.engaged) {
+  if (autoSkip.on && replay.visible && !replay.engaged) {
     closeReplay()
     highlight=null
   }
@@ -575,40 +726,40 @@ function frame(now:number) {
   const votes=state==='online'?online.skip:null,voting=Boolean(votes && votes[1]>1 && votes[0]>0)
   ui.skipVotes(voting?votes:null,online.voted,replay.visible || votes?.[0]===votes?.[1])
   refreshReplay()
-  const canReview=replay.library.length>0 && (state!=='online' || live.pause>0 || live.remainingTicks===0)
-  ui.el('highlights').hidden=!canReview
-  document.documentElement.classList.toggle('reviewing',Boolean(highlight))
+  const result=playing && showResult(live,now,replay.active)
+  if (!playing && resultShown) {
+    resultShown=''
+    ui.showResult(undefined)
+    framed()
+  }
+  ui.el('hud').hidden=!playing || Boolean(highlight) || result
+  ui.el('highlights').hidden=!replay.library.length || state==='online' && !live.pause && live.remainingTicks>0
+  document.documentElement.classList.toggle('reviewing',Boolean(highlight)||result)
   game.set('setSecondPlayer',secondary)
-  game.render(highlight??lastRendered,player,elapsed,!playing&&!highlight,highlight?replay.cameraShot:undefined)
-  document.documentElement.classList.toggle('building',state!=='lobby'&&!game.ready(lastRendered))
+  game.render(highlight??lastRendered,player,elapsed,(!playing||result)&&!highlight,highlight?replay.cameraShot:undefined,stopped())
+  document.documentElement.classList.toggle('building',playing && !game.ready(lastRendered))
   const runner=lastRendered.players[player]
   if (runner) controller.energy(runner.stamina,runner.tired)
-  ui.score(lastRendered,state==='local'||state==='online'?virtualClockRate:1)
+  ui.updateToast(now)
   const callout=ui.el('action-callout')
-  callout.hidden=Boolean(highlight)||now>calloutUntil || state==='lobby' || state==='connecting'
-  if (state==='local'||state==='online') {
-    ui.note(lastRendered,player,state==='online'?(online.status==='reconnecting'?t('Đang kết nối lại…'):t('Phòng {code}',{code:online.code})):fallback?t('Mất kết nối · Chơi với máy'):'',secondary)
-    if (state==='local' && training!==null) ui.el('match-note').textContent=`TRAINING ${String(training+1).padStart(2,'0')} · ${drills[training][0]} · ${trainingDone?'3 ★':'Hoàn thành mục tiêu'}`
-    else if (state==='local') ui.el('match-note').textContent+=` · HIỆP ${halftimeAnnounced?'2':'1'}/2 · ĐỒNG HỒ ẢO ×${virtualClockRate}`
-    else if (state==='online') ui.el('match-note').textContent+=` · HIỆP ${lastRendered.remainingTicks<=virtualMatchTicks(lastRendered.format)/2?'2':'1'}/2 · ĐỒNG HỒ ẢO ×${virtualClockRate}`
-    if (highlight) ui.el('goal').hidden=true
-    else ui.celebration(lastRendered)
-    if (modeFinished) {ui.el('goal').hidden=false;ui.el('goal').textContent=local.finishReason==='firstToFive'?'FIRST TO 5 · KẾT THÚC ROUND!':'HẾT GIỜ · FULL TIME'}
+  callout.hidden=Boolean(highlight)||result||now>calloutUntil||!playing
+  ui.el('goal').hidden=true
+  if (playing) {
+    ui.score(lastRendered,clockRate)
+    ui.playerCards(lastRendered,player,secondary)
+    showNote()
+    if (!highlight && !result) ui.celebration(lastRendered,lastRendered.remainingTicks===0)
     const event=lastRendered.event
     if (event && event.id>lastEvent) {
       lastEvent=event.id
-      const labels={pass:'CHUYỀN!',thru:'CHỌC KHE!',chip:'LỐP BÓNG!',shot:'SÚT!',save:'CẢN PHÁ!',bicycle:'MÓC BÓNG!'} as const
       if (event.kind!=='goal'&&(event.kind==='bicycle'||event.kind==='save'||event.actor===player)) {
-        const index=event.actor===undefined?0:event.actor%(lastRendered.players.length/2)
-        ui.say(t(labels[event.kind]),event.kind,event.actor===undefined?undefined:`${classmate(event.team===1?1:0,index).name} #${index+1}`)
+        ui.say(t(callouts[event.kind]),event.kind,event.actor===undefined?undefined:playerName(lastRendered,event.actor))
         speaker=event.actor
         calloutUntil=now+(event.kind==='bicycle'?1800:event.kind==='shot'?950:1100)
       }
       if (event.kind==='goal'||event.kind==='bicycle'||event.kind==='shot') void pulse(event.kind)
-      if (event.kind==='bicycle') ui.status('BICYCLE KICK! Highlight đã được ghi lại.')
     }
   }
-  ui.roundEnd(state==='local'&&modeFinished)
   if (!callout.hidden && callout.dataset.kind) ui.pointBubble(speaker===undefined?undefined:game.screenPoint(speaker))
   requestAnimationFrame(frame)
 }

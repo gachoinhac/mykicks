@@ -293,6 +293,7 @@ export class GameScene {
   }
   setWeather(mode:WeatherMode) { this.weather.mode=mode }
   setFormationBoard(mode:FormationMode) { this.board.mode=mode }
+  setPhotoFrame(frame:BallCamera['frame']) { Object.assign(this.camera.frame,frame) }
   setSecondPlayer(id:number|null) { this.secondPlayer=id }
   setVenue(venue:Venue) {
     if (this.venue===venue) return
@@ -516,7 +517,7 @@ export class GameScene {
     this.replaying=false
   }
 
-  render(match:Match,playerId:number,dt:number,showcase=false,replayShot?:ReplayCameraShot) {
+  render(match:Match,playerId:number,dt:number,showcase=false,replayShot?:ReplayCameraShot,still=false) {
     const replay=replayShot!==undefined
     if (!this.size.x) return
     if (!this.finished(match)) this.build(match,!showcase)
@@ -536,7 +537,7 @@ export class GameScene {
     if (showcase) match=this.lineup(match)
     if (!this.building) this.adapt(dt)
     // Replays drive figures at the clip's own pace, so a paused clip is a still picture.
-    const motion=replayShot?dt*replayShot.rate:dt
+    const motion=still?0:replayShot?dt*replayShot.rate:dt
     if (this.scenery) this.scenery.nearSide.visible=replay
     const {ball,event}=match
     if (!replay && match.round!==this.previousRound || !replay && this.previousPause>0 && !match.pause && event?.kind==='goal') this.board.show()

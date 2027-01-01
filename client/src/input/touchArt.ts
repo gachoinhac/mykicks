@@ -52,3 +52,11 @@ export const stickArt=svg('touch-paper',`<path d="${scrap(49.500,14,.1)}" fill="
   svg('touch-art',`<g stroke="${cream}" stroke-width="1.800"><circle cx="50" cy="50" r="27"/><path d="M50 21v5M50 74v5"/><path d="M23 50h54" opacity=".55"/></g>`+
     [0,90,180,270].map(turn=>`<path d="${arrow}" fill="${cream}" stroke="${ink}" stroke-width="2" transform="rotate(${turn} 50 50)"/>`).join(''))
 export const knobArt=svg('touch-art',ball(50,50,46))
+
+/** The same pictures at any size, for key strips, drills, settings and the replay timeline. */
+const picture=(body:string)=>`<span class="art" aria-hidden="true">${body}</span>`
+export const actionArt=(action:Action)=>picture(buttonArt(action))
+export const ballArt=picture(knobArt)
+export const moveArt=picture(stickArt+`<i>${knobArt}</i>`)
+export const saveArt=picture(svg('touch-paper',`<path d="${scrap(49,8,.2)}" fill="${cream}"/><path class="cut" d="${scrap(43,8,.45)}" fill="#a5e6da"/>`)+
+  svg('touch-art',cutout('M32 76V50L24 36c-2-6 6-9 9-4l6 9V23c0-7 9-7 9 0v-3c0-7 10-7 10 0v4c0-7 9-7 9 0v5c0-6 8-6 8 0v27c0 9-4 14-7 20z')))

@@ -42,17 +42,21 @@ export class BallCamera {
   /** Point the lens is looking at, on the ground. */
   readonly focus=new T.Vector3()
 
-  /** Slow hero shot of the team photo, framed clear of the lobby panel. */
+  /** The part of the picture the menus leave free, as fractions from the top left. */
+  readonly frame={left:0,right:1,top:0,bottom:1}
+  /** Slow hero shot of the team photo, framed inside the free part of the picture. */
   private photograph(match:Match,dt:number) {
     this.time+=dt
-    const count=formats[match.format].count,portrait=this.lens.aspect<.85
-    const wide=(count>5?Math.ceil(count/2):count)*1.12+.8
-    const tangent=Math.tan(T.MathUtils.degToRad(this.lens.fov/2))
-    const half=tangent*this.lens.aspect
-    const distance=Math.max(portrait?6:5.6,wide/(half*(portrait?1.75:.88)))
-    const shift=portrait?0:half*distance*.42,drift=Math.sin(this.time*.22)*.09
-    const drop=portrait?tangent*distance*.50:0
-    this.focus.set(-shift,1.12-drop,1.6)
+    const {left,right,top,bottom}=this.frame
+    const count=formats[match.format].count
+    // A rival looks over the shoulder of a small team; a wide picture has room for them too.
+    const guest=count<5 && this.lens.aspect>1?.95:0
+    const wide=(count>5?Math.ceil(count/2):count)*1.12+.35+guest
+    const tangent=Math.tan(T.MathUtils.degToRad(this.lens.fov/2)),half=tangent*this.lens.aspect
+    const distance=Math.max(4.4,wide/(2*half*(right-left)),2.3/(2*tangent*(bottom-top)))
+    const shift=(left+right-1)*half*distance-guest/2,drop=(1-top-bottom)*tangent*distance
+    const drift=Math.sin(this.time*.22)*.09
+    this.focus.set(-shift,1.02-drop,1.6)
     this.lens.position.set(-shift+Math.sin(drift)*distance,1.75-drop*.35,1.6+Math.cos(drift)*distance)
     this.lens.lookAt(this.focus)
     this.initialized=false

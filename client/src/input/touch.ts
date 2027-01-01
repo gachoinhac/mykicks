@@ -1,6 +1,8 @@
 import { buttons, type Action, type InputState } from '../../../shared/types'
 import { clamp } from '../../../shared/physics'
 import {buttonArt,knobArt,stickArt} from './touchArt'
+import { actionNames } from '../ui/labels'
+import { onLanguageChange, t } from '../ui/i18n'
 import './touch.css'
 
 const actions: Action[] = ['dash','thru','chip','pass','shot']
@@ -22,7 +24,7 @@ export class Touch {
     this.panel.className = 'touch-controls'
     this.panel.hidden = true
     this.stick.className = 'touch-stick'
-    this.stick.setAttribute('aria-label','Cần điều hướng')
+    this.stick.setAttribute('role','img')
     this.knob.className = 'touch-knob'
     this.knob.innerHTML = knobArt
     this.stick.innerHTML = stickArt
@@ -35,11 +37,9 @@ export class Touch {
       element.className = 'touch-button touch-' + action
       element.innerHTML = buttonArt(action)
       const name = document.createElement('span')
-      name.textContent = action.toUpperCase()
       const cap = document.createElement('kbd')
       cap.hidden = true
       element.append(name,cap)
-      element.setAttribute('aria-label',action.toUpperCase())
       element.addEventListener('click',event => {
         if (event.detail===0) this.latched |= buttons[action]
       },options)
@@ -79,6 +79,16 @@ export class Touch {
     this.panel.append(this.stick,row)
     root.append(this.panel)
     this.options('left',56)
+    onLanguageChange(() => this.translate())
+    this.translate()
+  }
+
+  private translate() {
+    this.stick.setAttribute('aria-label',t('Cần điều khiển'))
+    for (const [action,key] of this.keys) {
+      key.querySelector('span')!.textContent = t(actionNames[action])
+      key.setAttribute('aria-label',t(actionNames[action]))
+    }
   }
 
   private release(pointer:number) {
@@ -131,7 +141,7 @@ export class Touch {
     }
   }
 
-  /** Shows how much dash energy is left around the DASH button. */
+  /** Shows how much dash energy is left around the dash button. */
   energy(level:number,tired:boolean) {
     const key = this.keys.get('dash')!
     key.style.setProperty('--energy',level.toFixed(2))

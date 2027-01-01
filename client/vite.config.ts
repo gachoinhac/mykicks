@@ -22,7 +22,7 @@ function versionServiceWorker(): Plugin {
         hash.update(readFileSync(join(file.parentPath,file.name)))
       }
       const version = hash.digest('hex').slice(0,16)
-      const assets = Object.keys(bundle).filter(name => /\.(js|css|png|webp|jpe?g)$/.test(name))
+      const assets = Object.keys(bundle).filter(name => /\.(js|css|png|webp|jpe?g|woff2)$/.test(name))
       const source = readFileSync(join(publicPath,'sw.js'),'utf8')
         .replace('__BUILD_VERSION__',version)
         .replace('/* __BUILD_ASSETS__ */[]',JSON.stringify(assets))

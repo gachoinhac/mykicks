@@ -4,15 +4,15 @@ import {matchDurationMinutes,virtualMatchTicks} from '../../../shared/physics'
 export type Difficulty='rookie'|'street'|'champions'
 export {matchDurationMinutes,virtualMatchTicks}
 export const drills=[
-  ['First Touch','Khống chế bóng và giữ quyền kiểm soát.'],
-  ['Dribbling','Dẫn bóng qua khoảng trống.'],
-  ['PASS','Chuyền chính xác cho đồng đội.'],
-  ['THRU','Chọc khe vào khoảng trống phía trước.'],
-  ['CHIP','Tạo đường bóng bổng vượt đối thủ.'],
-  ['DASH','Tăng tốc và tranh chấp bóng.'],
-  ['SHOT','Đưa bóng vào khung thành.'],
-  ['Combo','Kết hợp chuyền, chọc khe và dứt điểm.'],
-  ['Bicycle Kick','Tự tâng bóng và thực hiện cú móc ngược.'],
+  {name:'Khống chế bóng',task:'Nhận và giữ bóng trong chân',how:'Chạy tới quả bóng đang nằm gần bạn. Chạm được bóng là xong.'},
+  {name:'Dẫn bóng',task:'Dẫn bóng qua khoảng trống',how:'Vừa chạy vừa giữ Tăng tốc cho tới khi đạt tốc độ cao nhất.'},
+  {name:'Chuyền',task:'Chuyền chính xác cho đồng đội',how:'Quay mặt về phía đồng đội rồi bấm Chuyền.'},
+  {name:'Chọc khe',task:'Đưa bóng vào khoảng trống',how:'Khi bạn mình chạy lên, bấm Chọc khe để đưa bóng vào khoảng trống phía trước.'},
+  {name:'Lốp',task:'Lốp bóng qua đầu đối thủ',how:'Khi đối thủ chắn trước mặt, bấm Lốp để bóng bay qua đầu.'},
+  {name:'Tăng tốc',task:'Chạy nhanh rồi dứt điểm',how:'Giữ Tăng tốc để thoát đối thủ, rồi bấm Sút.'},
+  {name:'Sút',task:'Đưa bóng về phía khung thành',how:'Dẫn bóng tới gần khung thành, quay mặt về phía đó rồi bấm Sút.'},
+  {name:'Phối hợp',task:'Chuyền, chọc khe rồi sút',how:'Làm đủ ba pha theo thứ tự: Chuyền, Chọc khe, Sút.'},
+  {name:'Móc bóng',task:'Tự tâng rồi móc bóng',how:'Giữ Tăng tốc và bấm Lốp để tự tâng bóng, rồi bấm Sút khi bóng còn trên không.'},
 ] as const
 export interface Profile {
   xp:number

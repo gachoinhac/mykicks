@@ -30,3 +30,6 @@ export function readGamepad(slot:number): Omit<InputState,'seq'> {
       (pressed(6) ? buttons.thru : 0),
   }
 }
+
+/** The start button, which opens and closes the pause screen. */
+export const startPressed = () => [...(navigator.getGamepads?.() ?? [])].some(pad => pad?.connected && pad.buttons[9]?.pressed)

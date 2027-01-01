@@ -1,123 +1,37 @@
-import {formatIds, type Format, type Match} from '../../../shared/types'
-import {icon,type IconName} from './icons'
-import {replayMarkup} from './replayControls'
-import {classmate} from '../assets/characters/roster'
+import type {Action,Match} from '../../../shared/types'
 import {hz,virtualMatchTicks} from '../../../shared/physics'
-import {getLanguage,hasTranslation,languages,onLanguageChange,setLanguage,statusSource,t,type Language} from './i18n'
+import {classmate} from '../assets/characters/roster'
+import type {Goal} from '../game/goalLog'
+import {actionArt} from '../input/touchArt'
+import {getLanguage,hasTranslation,onLanguageChange,statusSource,t} from './i18n'
+import {actionNames,actionOrder,kickNames,restartNames,teamNames} from './labels'
+import {markup} from './markup'
+
+/** Match minutes shown for the ticks that are left. */
+export function clock(ticks:number,rate:number) {
+  const seconds=Math.ceil(ticks/hz*rate)
+  return [Math.floor(seconds/60),seconds%60].map(n=>String(n).padStart(2,'0')).join(':')
+}
+export const playerName=(match:Match,id:number)=>classmate(match.players[id].team,id%(match.players.length/2)).name
+export const halfOf=(match:Match)=>match.remainingTicks>virtualMatchTicks(match.format)/2?1:2
+
+export interface KeyRow {team?:0|1;move:string;key:(action:Action)=>string}
+export interface Result {
+  match:Match
+  goals:Goal[]
+  rate:number
+  venue:string
+  /** Missing online, where no experience is earned. */
+  xp?:{parts:[label:string,amount:number,count?:number][];level:number;inLevel:number}
+  clips:number
+}
 
 export function notebook(root:HTMLElement) {
-  root.innerHTML = `
-    <svg class="paper-filters" aria-hidden="true"><filter id="torn" x="-3%" y="-8%" width="106%" height="118%"><feTurbulence type="fractalNoise" baseFrequency=".055" numOctaves="3" seed="4"/><feDisplacementMap in="SourceGraphic" scale="7" xChannelSelector="R" yChannelSelector="G"/></filter><filter id="torn-scrap" x="-15%" y="-15%" width="130%" height="140%"><feTurbulence type="fractalNoise" baseFrequency=".075" numOctaves="3" seed="9"/><feDisplacementMap in="SourceGraphic" scale="6" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
-    <div class="world" id="world" aria-label="Sân bóng 3D"><p class="pitch-loading" role="status">Đang dựng sân…</p></div>
-    <header class="top">
-      <button class="wordmark" id="home" aria-label="myKicks, về sảnh"><img src="./icons/icon-192.png" alt=""><span><em>my</em>Kicks</span></button>
-      <div class="score" id="score" aria-label="Tỉ số trận đấu"><span class="teal">00</span><b>:</b><span class="orange">00</span><time id="timer" aria-label="Thời gian còn lại">30:00</time><i class="clock-track" aria-hidden="true"><b id="clock-progress"></b></i></div>
-      <div class="tools">
-        <button id="highlights" title="Xem lại các bàn thắng" aria-label="Xem lại các bàn thắng" hidden>${icon('replay')}</button>
-        <button id="view" title="Đổi góc nhìn" aria-label="Đổi góc nhìn" hidden>${icon('view')}</button>
-        <button id="turn" title="Xoay ngang" aria-label="Xoay ngang" aria-pressed="false" hidden>${icon('turn')}</button>
-        <button id="mute" title="Âm thanh" aria-label="Tắt âm thanh" aria-pressed="false">${icon('sound')}</button>
-        <button id="night" title="Ngày đêm và thời tiết" aria-label="Ngày đêm và thời tiết" aria-haspopup="dialog">${icon('sun')}</button>
-        <button id="fullscreen" title="Toàn màn hình" aria-label="Toàn màn hình" aria-pressed="false">${icon('expand')}</button>
-        <button id="settings" title="Điều khiển" aria-label="Cài đặt điều khiển">${icon('settings')}</button>
-      </div>
-    </header>
-    <div id="match-note" class="match-note" aria-live="polite"></div>
-    <div id="identity" class="identity"></div>
-    <div id="goal" class="goal" aria-live="polite" hidden></div>
-    <nav id="round-end" class="round-end" aria-label="Kết thúc trận" hidden>
-      <button type="button" id="round-back">${icon('arrowBack')}<span>Về sảnh</span></button>
-      <button type="button" id="round-next"><span>Đá tiếp</span>${icon('arrowOn')}</button>
-    </nav>
-    <div id="replay-frame" class="replay-frame" aria-hidden="true" hidden><i></i><i></i><i></i><i></i><span>REPLAY</span></div>
-    ${replayMarkup}
-    <div id="skip-note" class="skip-note" role="status" hidden></div>
-    <div id="action-callout" class="action-callout" aria-live="polite" hidden></div>
-    <div id="touch" class="touch-layer" hidden></div>
-    <div id="updates" class="updates"></div>
-    <section id="lobby" class="lobby" aria-label="Sảnh trận đấu">
-      <div class="sheet">
-        <span class="tape" aria-hidden="true"></span>
-        <p class="eyebrow">TAN HỌC RỒI, RA SÂN THÔI</p>
-        <h1 id="lobby-heading">Vào sân!</h1>
-        <p class="intro">Rủ bạn cùng lớp. Đá đến khi đèn đường sáng.</p>
-        <fieldset><legend>Đội hình</legend>
-          <div class="formats">${formatIds.map(f=>`<button type="button" data-format="${f}" aria-pressed="${f==='3v3'}">${f}</button>`).join('')}</div>
-        </fieldset>
-        <label class="venue">Sân bóng <select id="venue"><option value="park">Công viên</option><option value="street">Sân phố</option><option value="waterfront">Bờ biển</option></select></label>
-        <button class="primary" id="solo">Đá với máy <span>↗</span></button>
-        <div class="online"${import.meta.env.VITE_ONLINE==='off'?' hidden':''}>
-          <button id="create">Tạo phòng</button>
-          <form id="join"><input aria-label="Mã phòng" maxlength="6" placeholder="Mã phòng" autocapitalize="characters" autocomplete="off"><button>Vào</button></form>
-        </div>
-        <section class="career" aria-label="Tiến trình người chơi">
-          <div class="career-head"><div><span class="eyebrow">MYKICKS CLUB</span><h2>Hành trình cầu thủ</h2></div><b id="career-level">LV 1</b></div>
-          <div class="xp-track"><i id="career-xp"></i></div>
-          <p id="career-stats" class="career-stats">0 XP · 0 thắng · 0 bàn</p>
-          <div class="career-actions">
-            <button type="button" id="training-open">⚽ Training · 9 bài</button>
-            <button type="button" id="club-open">🏆 Thành tích & mùa giải</button>
-          </div>
-          <div id="training-panel" class="career-panel" hidden>
-            <label>Bài tập <select id="drill"><option value="0">01 · First Touch</option><option value="1">02 · Dribbling</option><option value="2">03 · PASS</option><option value="3">04 · THRU</option><option value="4">05 · CHIP</option><option value="5">06 · DASH</option><option value="6">07 · SHOT</option><option value="7">08 · Combo</option><option value="8">09 · Bicycle Kick</option></select></label>
-            <p id="drill-description">Khống chế bóng và giữ quyền kiểm soát.</p>
-            <button type="button" class="primary" id="training-start">Bắt đầu luyện tập ↗</button>
-          </div>
-          <div id="club-panel" class="career-panel" hidden>
-            <div id="achievement-list"></div>
-            <p id="daily-task">Daily: Ghi 3 bàn trong ngày · Thưởng 100 XP + vật phẩm.</p>
-            <p id="season-rank">Season ranking · 0 điểm</p>
-            <label>Trang phục <select id="cosmetic"></select></label>
-            <p id="collection">Bộ sưu tập: Classic Kit, Sunset Ball</p>
-          </div>
-        </section>
-        <p id="status" role="status"></p>
-      </div>
-    </section>
-    <dialog id="controls" class="sheet controls">
-      <form method="dialog"><button class="close" aria-label="Đóng">×</button></form>
-      <h2>Điều khiển</h2>
-      <p id="room-code" hidden></p>
-      <label>Thiết bị <select id="mode"><option value="keys">KEYS</option><option value="2p">2P TEAL / 2P ORANGE · Cùng máy</option><option value="gamepad">GAMEPAD</option><option value="touch">TOUCH</option></select></label>
-      <label>Độ khó AI <select id="difficulty"><option value="rookie">Rookie · Dễ</option><option value="street" selected>Street Rivals · Vừa</option><option value="champions">Champions · Khó</option></select></label>
-      <label>Camera <select id="camera"><option value="steady">Êm mắt</option><option value="wide">Toàn sân</option><option value="auto">Bám bóng</option><option value="close">Cận bóng</option></select></label>
-      <label>Sơ đồ đội hình 3D <select id="formation-board"><option value="kickoff">Lúc giao bóng</option><option value="always">Luôn hiện</option><option value="off">Tắt</option></select></label>
-      <label>Tự bỏ qua phát lại <input id="auto-skip-setting" type="checkbox"></label>
-      <label>Nhạc nền <input id="music" type="checkbox" checked></label>
-      <label>Hiện nút cảm ứng <input id="touch-overlay" type="checkbox"></label>
-      <label>Khóa phím chơi trong trận <input id="key-capture" type="checkbox" checked></label>
-      <div id="bindings">
-        <p><strong>KEYS</strong> · WASD hoặc phím mũi tên để di chuyển.</p>
-        <p><strong>2P</strong> · Teal dùng WASD, F/G/H/Shift trái/T. Orange dùng phím mũi tên, J/K/L/Shift phải/I.</p>
-        <p><strong>GAMEPAD</strong> · Stick trái, B sút, A chuyền, LB lốp, RB tăng tốc, LT chọc khe.</p>
-        <p>Giữ DASH để tranh bóng. Giữ DASH khi nhấn CHIP để tự tâng. Nhấn SHOT khi bóng bổng ở gần để móc bóng.</p>
-        <p>DASH tốn thể lực, xem ở vòng vàng dưới chân. Cạn thể lực thì chạy thường một lúc để hồi.</p>
-      </div>
-      <div class="remaps" id="remaps"></div>
-      <label>Vị trí cần ảo <select id="stick"><option value="left">Trái</option><option value="right">Phải</option></select></label>
-      <label>Kích thước nút <input type="range" id="size" min="44" max="76" value="54"></label>
-    </dialog>
-    <dialog id="atmosphere" class="sheet controls">
-      <form method="dialog"><button class="close" aria-label="Đóng">×</button></form>
-      <h2>Ngày đêm và thời tiết</h2>
-      <label>Ánh sáng <select id="daylight"><option value="day">Ngày</option><option value="night">Đêm</option></select></label>
-      <label>Thời tiết <select id="weather"><option value="clear">Trời quang</option><option value="rain">Mưa</option><option value="snow">Tuyết</option></select></label>
-    </dialog>
-    <footer id="hints" class="hints" hidden></footer>
-  `
+  root.innerHTML=markup(import.meta.env.VITE_ONLINE!=='off')
   const el=<T extends HTMLElement=HTMLElement>(id:string)=>root.querySelector<T>('#'+id)!
-  {
-    const label=document.createElement('label')
-    label.className='venue language'
-    label.append('Ngôn ngữ ')
-    const dropdown=document.createElement('select')
-    dropdown.dataset.language=''
-    for (const [locale,name] of Object.entries(languages)) dropdown.add(new Option(name,locale))
-    dropdown.onchange=()=>setLanguage(dropdown.value as Language)
-    el('controls').querySelector('h2')!.after(label)
-    label.append(dropdown)
-  }
-  const text: [Text,string][]=[]
+  const write=(element:Element,text:string)=>{ if (element.textContent!==text) element.textContent=text }
+
+  const text:[Text,string][]=[]
   const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT)
   while (walker.nextNode()) {
     const node=walker.currentNode as Text
@@ -130,65 +44,86 @@ export function notebook(root:HTMLElement) {
     }),
   )
   let statusMessage=''
-  const status=(message:string)=>{statusMessage=message;el('status').textContent=t(statusSource(message))}
+  /** Messages about rooms and connections, shown where the player asked for one. */
+  const status=(message:string)=>{
+    statusMessage=message
+    el('status').textContent=t(statusSource(message))
+  }
   function localize() {
     document.documentElement.lang=getLanguage()
     for (const [node,source] of text) node.data=source.replace(source.trim(),t(source.trim()))
     for (const {element,name,value} of attributes) element.setAttribute(name,t(value))
-    for (const dropdown of root.querySelectorAll<HTMLSelectElement>('[data-language]')) dropdown.value=getLanguage()
     status(statusMessage)
   }
   onLanguageChange(localize)
   localize()
-  function select(format:Format) {
-    root.querySelectorAll<HTMLButtonElement>('[data-format]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.format===format)))
+  // A button clicked with the mouse would otherwise swallow the next Space.
+  el('hud').addEventListener('click',event=>{ if (event.detail) (document.activeElement as HTMLElement|null)?.blur() })
+
+  const waiting:{text:string;ms:number}[]=[]
+  let toastUntil=0
+  /** A short message over whatever screen is open. Several in a row wait their turn. */
+  function toast(text:string,ms=3600) { waiting.push({text,ms}) }
+  function updateToast(now:number) {
+    const box=el('toast')
+    if (now<toastUntil) return
+    const next=waiting.shift()
+    box.hidden=!next
+    if (!next) return
+    box.textContent=next.text
+    toastUntil=now+next.ms
   }
-  function score(m:Match,clockRate=1) {
-    const seconds=Math.ceil(m.remainingTicks/hz*clockRate)
-    const timer=el('timer')
-    const label=[Math.floor(seconds/60),seconds%60].map(n=>String(n).padStart(2,'0')).join(':')
-    if (timer.textContent!==label) timer.textContent=label
-    timer.classList.toggle('urgent',seconds<=10)
-    const duration=virtualMatchTicks(m.format,clockRate)
-    el<HTMLElement>('clock-progress').style.transform=`scaleX(${Math.max(0,Math.min(1,1-m.remainingTicks/duration))})`
-    const scores=[el('score').querySelector('.teal')!,el('score').querySelector('.orange')!]
-    m.score.forEach((n,i)=>{
-      const value=String(n).padStart(2,'0')
-      if (scores[i].textContent!==value) scores[i].textContent=value
+
+  function score(match:Match,rate:number) {
+    write(el('timer'),clock(match.remainingTicks,rate))
+    el('timer').classList.toggle('urgent',match.remainingTicks/hz<=10)
+    write(el('half'),t('Hiệp {half}',{half:halfOf(match)}))
+    for (const side of root.querySelectorAll<HTMLElement>('#score .side')) write(side.querySelector('b')!,String(match.score[Number(side.dataset.team)]))
+  }
+
+  /** The big words over the pitch: a goal, a set piece or the final whistle. */
+  function celebration(match:Match,over:boolean) {
+    const box=el('goal'),goal=match.pause>0 && match.event?.kind==='goal'
+    const team=match.restart?.team??match.event?.team
+    box.hidden=!over && !match.restart && !goal
+    if (box.hidden) return
+    box.dataset.kind=match.restart && !over?'restart':'goal'
+    if (team===undefined || over && !goal) delete box.dataset.team
+    else box.dataset.team=String(team)
+    write(box,over && !goal?t(match.finishReason==='firstToFive'?'Đủ 5 bàn!':'Hết giờ!')
+      :match.restart?t('{what}, bóng của {team}',{what:t(restartNames[match.restart.kind]),team:t(teamNames[match.restart.team])})
+        :t('{team} ghi bàn!',{team:t(teamNames[match.event!.team])}))
+  }
+
+  const cards=[el('player-one'),el('player-two')]
+  for (const card of cards) card.innerHTML='<b></b><div><span></span><div class="bar"><i></i></div></div>'
+  function playerCards(match:Match,first:number,second:number|null) {
+    ;[first,second].forEach((id,index)=>{
+      const card=cards[index],player=id===null?undefined:match.players[id]
+      card.hidden=!player
+      if (!player) return
+      card.dataset.team=String(player.team)
+      card.classList.toggle('shared',second!==null)
+      write(card.querySelector('b')!,String(player.id%(match.players.length/2)+1))
+      const name=playerName(match,player.id)
+      write(card.querySelector('span')!,second===null?t('{name} (bạn)',{name}):name)
+      card.classList.toggle('tired',player.tired)
+      card.querySelector<HTMLElement>('i')!.style.width=`${Math.round(player.stamina*100)}%`
     })
   }
-  function celebration(m:Match) {
-    const goal=el('goal')
-    if (m.restartTicks>0) {
-      const [a,b]=m.score
-      const winner=a===b?t('Hòa'):t('{team} thắng',{team:a>b?'Teal':'Orange'})
-      const result=winner+' '+a+'–'+b+' · '+t('Trận mới sau {seconds}s',{seconds:Math.ceil(m.restartTicks/hz)})
-      goal.hidden=false
-      if (goal.textContent!==result) goal.textContent=result
-      return
-    }
-    if (m.restart) {
-      const labels={throwIn:'Ném biên',corner:'Phạt góc',goalKick:'Phát bóng',offside:'Việt vị'}
-      const message=t(labels[m.restart.kind])+' · '+(m.restart.team===0?'Teal':'Orange')
-      goal.hidden=false
-      if (goal.textContent!==message) goal.textContent=message
-      return
-    }
-    goal.hidden=!(m.pause>0 && m.event?.kind==='goal')
-    const message=t('{team} GHI BÀN!',{team:m.event?.team===0?'TEAL':'ORANGE'})
-    if (!goal.hidden && goal.textContent!==message) goal.textContent=message
+
+  let noteAction:(()=>void)|undefined
+  /** The strip under the score: the drill being practised, or the room. */
+  function note(text:string,action='',run?:()=>void) {
+    const button=el('note-action')
+    el('match-note').hidden=!text
+    write(el('note-text'),text)
+    write(button,action)
+    button.hidden=!action
+    noteAction=run
   }
-  function note(m:Match,player:number,online:string,second:number|null) {
-    const side=m.players[player]?.team===1?'Orange':'Teal'
-    const identity=el('identity')
-    const number=player%(m.players.length/2)+1
-    const name=classmate(m.players[player]?.team??0,number-1).name
-    const who=second===null?t('Bạn')+' · '+name+' · '+side+' #'+number:'P1 · '+side+' #'+number+' / P2 · '+(side==='Teal'?'Orange':'Teal')+' #'+(second%(m.players.length/2)+1)
-    if (identity.textContent!==who) identity.textContent=who
-    const label=online?m.format+' · '+online:m.format
-    const note=el('match-note')
-    if (note.textContent!==label) note.textContent=label
-  }
+  el('note-action').onclick=()=>noteAction?.()
+
   /** Speech bubble over the player who did something, or a plain banner when no kind is given. */
   function say(text:string,kind?:string,who?:string) {
     const bubble=el('action-callout')
@@ -213,42 +148,96 @@ export function notebook(root:HTMLElement) {
     bubble.style.setProperty('--y',String(Math.round(Math.max(top,Math.min(root.clientHeight-120,at.y)))))
   }
   function skipVotes(votes:readonly [number,number]|null,mine:boolean,watching:boolean) {
-    const count=votes?votes.join('/'):'',note=el('skip-note')
-    if (el('skip-votes').textContent!==count) el('skip-votes').textContent=count
+    const note=el('skip-note')
+    write(el('skip-votes'),votes?votes.join('/'):'')
     el('skip-replay').setAttribute('aria-pressed',String(Boolean(votes)&&mine))
     note.hidden=!votes || watching
-    if (!votes) return
-    const text=t('Bỏ qua phát lại {votes}/{need} · chờ người còn lại',{votes:votes[0],need:votes[1]})
-    if (note.textContent!==text) note.textContent=text
+    if (votes) write(note,t('Bỏ qua xem lại {votes}/{need}, chờ người còn lại',{votes:votes[0],need:votes[1]}))
   }
-  /** Way on from a finished match, kept just under the torn result banner. */
-  function roundEnd(show:boolean) {
-    const nav=el('round-end')
-    if (nav.hidden===show) {
-      nav.hidden=!show
-      root.classList.toggle('round-over',show)
-      if (show && !matchMedia('(pointer: coarse)').matches) el('round-next').focus({preventScroll:true})
-    }
-    if (!show) return
-    const banner=el('goal'),top=banner.offsetTop+banner.offsetHeight+'px'
-    if (nav.style.top!==top) nav.style.top=top
-  }
-  function showMatch(active:boolean,touch:boolean,hints:[key:string,label:string][]) {
-    el('lobby').hidden=active
-    el('touch').hidden=!(active && touch)
-    el('hints').hidden=!(active && !touch)
-    el('hints').replaceChildren(...hints.map(([key,label],i)=>{
-      const strip=document.createElement('span'),cap=document.createElement('kbd')
-      strip.classList.toggle('move',i===0)
-      cap.textContent=key
-      strip.append(cap)
-      const name=label.toLowerCase()
-      if (['shot','pass','chip','dash','thru'].includes(name)) strip.insertAdjacentHTML('beforeend',icon(name as IconName))
-      strip.append(label)
-      return strip
+
+  function keyStrip(rows:KeyRow[]) {
+    el('hints').replaceChildren(...rows.map(({team,move,key})=>{
+      const row=document.createElement('div')
+      row.innerHTML=`${team===undefined?'':`<strong class="team-tag" data-team="${team}"></strong>`}<span class="key move"><b></b><kbd></kbd></span>`+
+        actionOrder.map(action=>`<span class="key">${actionArt(action)}<b></b><kbd></kbd></span>`).join('')
+      if (team!==undefined) row.querySelector('strong')!.textContent=t(teamNames[team])
+      const keys=[...row.querySelectorAll('.key')]
+      const fill=(at:number,name:string,cap:string)=>{
+        keys[at].querySelector('b')!.textContent=name
+        keys[at].querySelector('kbd')!.textContent=cap
+      }
+      fill(0,t('Di chuyển'),move)
+      actionOrder.forEach((action,index)=>fill(index+1,t(actionNames[action]),key(action)))
+      return row
     }))
-    el('match-note').hidden=!active
-    root.classList.toggle('playing',active)
+    el('hints').classList.toggle('two',rows.length>1)
   }
-  return {el,status,select,score,celebration,note,say,pointBubble,roundEnd,skipVotes,showMatch}
+
+  function showResult(result:Result|undefined) {
+    const {match}=result??{}
+    el('result').hidden=!result
+    if (!result || !match) return
+    const [a,b]=match.score
+    write(el('result-title'),a===b?t('Hòa!'):t('{team} thắng!',{team:t(teamNames[a>b?0:1])}))
+    write(el('result-info'),`${t(match.finishReason==='firstToFive'?'Đủ 5 bàn':'Hết giờ')}. ${match.format}, ${t(result.venue)}`)
+    for (const flip of root.querySelectorAll<HTMLElement>('.flip')) {
+      const team=Number(flip.dataset.team) as 0|1
+      write(flip,String(match.score[team]))
+      flip.setAttribute('aria-label',`${t(teamNames[team])} ${match.score[team]}`)
+    }
+    el('result-xp').hidden=!result.xp
+    if (result.xp) {
+      const {parts,level,inLevel}=result.xp
+      write(el('xp-total'),`+${parts.reduce((sum,part)=>sum+part[1],0)} XP`)
+      write(el('xp-parts'),parts.filter(part=>part[1]).map(([label,amount,count])=>`${t(label,{count:count??0})} ${amount}`).join(', '))
+      el('xp-bar').style.width=`${inLevel/250*100}%`
+      write(el('xp-next'),t('Cấp {level}, còn {xp} XP lên cấp {next}',{level,xp:250-inLevel,next:level+1}))
+    }
+    el('result-goals').replaceChildren(...(result.goals.length?result.goals:[undefined]).map(goal=>{
+      const row=document.createElement('li')
+      if (!goal) {
+        row.className='quiet'
+        row.textContent=t('Chưa có bàn nào.')
+        return row
+      }
+      row.dataset.team=String(goal.team)
+      const part=(name:string,value:string)=>{
+        const piece=document.createElement(name)
+        piece.textContent=value
+        row.append(piece)
+      }
+      part('time',clock(goal.remainingTicks,result.rate))
+      part('b',goal.actor===undefined?t(teamNames[goal.team]):playerName(match,goal.actor))
+      part('span',goal.kind?t(kickNames[goal.kind]):t('Bóng đổi hướng'))
+      return row
+    }))
+    el('round-review').hidden=!result.clips
+    el('round-review').querySelector('span')!.textContent=t('Xem {count} bàn',{count:result.clips})
+  }
+
+  /** The part of the screen the lobby leaves free for the team photo, as fractions of the whole. */
+  function photoFrame() {
+    const width=root.clientWidth||1,height=root.clientHeight||1
+    const box=(selector:string)=>root.querySelector(selector)?.getBoundingClientRect()
+    const frame={left:0,right:1,top:0,bottom:1}
+    const upright=height>width
+    const over=(panel:DOMRect|undefined)=>{
+      if (!panel?.width) return
+      if (upright) frame.bottom=Math.min(frame.bottom,panel.top/height)
+      else frame.left=Math.max(frame.left,panel.right/width)
+    }
+    if (!el('result').hidden) over(box('.result-card'))
+    else if (!el('lobby').hidden) {
+      const top=box('.tools'),dock=box('.dock')
+      if (dock?.height) frame.bottom=dock.top/height
+      const headline=box('.headline')
+      if (upright && headline?.height) frame.bottom=headline.top/height
+      // On a small phone heads may reach past the two buttons in the corner.
+      if (top?.height) frame.top=Math.min(top.bottom/height,Math.max(.03,frame.bottom-.25))
+      if (!upright) frame.left=(headline?.right??0)/width
+    }
+    return frame.right-frame.left>.2 && frame.bottom-frame.top>.1?frame:{left:0,right:1,top:0,bottom:1}
+  }
+
+  return {el,status,toast,updateToast,score,celebration,playerCards,note,say,pointBubble,skipVotes,keyStrip,showResult,photoFrame}
 }

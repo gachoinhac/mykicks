@@ -56,7 +56,7 @@ export class ClientNet {
     this.disconnect()
     const normalized = code.trim().toUpperCase()
     if (!/^[A-Z2-9]{6}$/.test(normalized)) {
-      this.fail('Mã phòng cần có 6 ký tự.')
+      this.fail('Mã phòng cần đủ 6 ký tự.')
       return
     }
     this.connect({v:version,type:'join',code:normalized})

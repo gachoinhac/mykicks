@@ -1,6 +1,6 @@
 import { idle, type Action, type InputState } from '../../../shared/types'
 import { gamepadLabels, readGamepad } from './gamepad'
-import { Keyboard, type Control } from './keyboard'
+import { Keyboard } from './keyboard'
 import { Touch } from './touch'
 
 export type InputMode = 'keys' | '2p' | 'gamepad' | 'touch'
@@ -29,12 +29,15 @@ export class Controller {
   }
 
   uses(code:string) { return this.keys.uses(code) }
+  knowsKey(code:string) { return this.keys.knows(code) }
 
-  /** Shows on each button what to press on the device in use. Plain touch needs no hint. */
-  private readonly labelButtons = () => {
-    const pad = this.mode === 'gamepad' ? gamepadLabels() : undefined
-    this.touch.label(action => this.mode === 'touch' ? '' : pad ? pad[action] : this.keys.label(this.mode === '2p' ? 'teal' : 'keys',action))
+  /** What to press for an action on the device in use. Plain touch has nothing to press. */
+  keyName(action:Action,slot=0) {
+    if (this.mode === 'touch') return ''
+    if (this.mode === 'gamepad') return gamepadLabels()[action]
+    return this.keys.label(this.mode === '2p' ? slot ? 'orange' : 'teal' : 'keys',action)
   }
+  private readonly labelButtons = () => this.touch.label(action => this.keyName(action))
 
   setEnabled(enabled:boolean) {
     this.enabled = enabled
@@ -53,16 +56,24 @@ export class Controller {
     this.updateTouch()
   }
 
+  /** True when the touch pad belongs on the screen. */
+  get showsTouch() { return this.touchOverlay || this.mode==='touch' }
   private updateTouch() {
-    this.touch.setVisible(this.enabled && (this.touchOverlay || this.mode==='touch'))
+    this.touch.setVisible(this.enabled && this.showsTouch)
   }
 
   setTouchOptions(side:'left'|'right',size:number) {
     this.touch.options(side,size)
   }
 
-  remap(slot:number,control:Control,code:string) {
-    this.keys.remap(this.mode === '2p' ? slot ? 'orange' : 'teal' : 'keys',control,code)
+  /** False when the key already steers a player. */
+  remap(slot:number,action:Action,code:string) {
+    const taken = this.keys.remap(this.mode === '2p' ? slot ? 'orange' : 'teal' : 'keys',action,code)
+    this.setMode(this.mode)
+    return taken
+  }
+  resetKeys() {
+    this.keys.reset()
     this.setMode(this.mode)
   }
 

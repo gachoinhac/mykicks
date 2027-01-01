@@ -1,17 +1,17 @@
-.update-banner:not([hidden]) {
+.update-banner {
   position: absolute;
-  z-index: 10;
-  inset: max(74px, calc(var(--safe-top) + 66px)) max(14px, var(--safe-right)) auto auto;
+  top: calc(var(--edge-y) + 84px);
+  right: var(--edge-x);
   display: flex;
   align-items: center;
-  gap: .7rem;
-  max-width: calc(100% - max(28px, var(--safe-left) + var(--safe-right)));
-  padding: .55rem .7rem;
-  border: 1px solid #29362e;
-  background: #fff1d5;
-  color: #27372d;
-  box-shadow: 3px 4px 0 #29362e;
-  font-size: .8rem;
+  gap: .8rem;
+  max-width: min(30rem, calc(100% - 2 * var(--edge-x)));
+  padding: .7rem .9rem;
+  border: 2.5px solid var(--ink);
+  border-radius: 12px;
+  background: var(--paper);
+  box-shadow: 0 4px 0 var(--ink);
+  font-weight: 700;
+  pointer-events: auto;
 }
 .update-banner button { flex-shrink: 0; }
-.update-banner button:disabled { opacity: .55; }

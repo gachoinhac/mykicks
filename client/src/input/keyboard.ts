@@ -1,4 +1,5 @@
 import { buttons, type Action, type InputState } from '../../../shared/types'
+import { readSetting, saveSetting } from '../platform/settings'
 
 export type Control = Action | 'left' | 'right' | 'up' | 'down'
 export type Layout = Record<Control, string[]>
@@ -8,12 +9,46 @@ export const keyboardLayouts = {
   teal: {left:['KeyA'],right:['KeyD'],up:['KeyW'],down:['KeyS'],shot:['KeyF'],pass:['KeyG'],chip:['KeyH'],dash:['ShiftLeft'],thru:['KeyT']},
   orange: {left:['ArrowLeft'],right:['ArrowRight'],up:['ArrowUp'],down:['ArrowDown'],shot:['KeyJ'],pass:['KeyK'],chip:['KeyL'],dash:['ShiftRight'],thru:['KeyI']},
 } satisfies Record<string, Layout>
+export type LayoutName = keyof typeof keyboardLayouts
+export type Maps = Record<LayoutName, Layout>
+const actionList = Object.keys(buttons) as Action[]
+const steering = ['left','right','up','down'] as const
+
+/** Layouts that are in use at the same time, so a key may appear only once among them. */
+const partners = (layout:LayoutName):LayoutName[] => layout === 'keys' ? ['keys'] : ['teal','orange']
+
+/** Gives an action a new key. A key another action had goes the other way; a steering key is refused. */
+export function remapKey(maps:Maps,layout:LayoutName,action:Action,code:string) {
+  const active = partners(layout)
+  if (!code || code === 'Escape' || active.some(name => steering.some(way => maps[name][way].includes(code)))) return false
+  const old = maps[layout][action][0]
+  if (old === code) return true
+  for (const name of active) for (const other of actionList) {
+    if ((name !== layout || other !== action) && maps[name][other].includes(code)) maps[name][other] = [old]
+  }
+  maps[layout][action] = [code]
+  return true
+}
+export const packKeys = (maps:Maps) => JSON.stringify(Object.fromEntries(Object.entries(maps).map(([name,layout]) =>
+  [name,Object.fromEntries(actionList.map(action => [action,layout[action]]))])))
+/** Reads stored keys over the standard ones and ignores anything that is not a key list. */
+export function unpackKeys(raw:string|null):Maps {
+  const maps:Maps = structuredClone(keyboardLayouts)
+  try {
+    const saved = JSON.parse(raw ?? '{}') as Record<string,Record<string,unknown>>
+    for (const name of Object.keys(maps) as LayoutName[]) for (const action of actionList) {
+      const codes = saved?.[name]?.[action]
+      if (Array.isArray(codes) && codes.length && codes.every(code => typeof code === 'string' && /^\w{2,20}$/.test(code))) maps[name][action] = codes
+    }
+  } catch {}
+  return maps
+}
 
 export class Keyboard {
   private readonly down = new Set<string>()
   private readonly latched = {keys:new Set<string>(),teal:new Set<string>(),orange:new Set<string>()}
   private readonly abort = new AbortController()
-  private readonly maps: Record<keyof typeof keyboardLayouts, Layout> = structuredClone(keyboardLayouts)
+  private maps = unpackKeys(readSetting('keys'))
   private enabled = new Set<string>()
   capture=true
   active=false
@@ -41,21 +76,29 @@ export class Keyboard {
     }, options)
   }
 
-  use(layouts: (keyof typeof keyboardLayouts)[]) {
+  use(layouts: (LayoutName)[]) {
     this.enabled = new Set(layouts.flatMap(key => Object.values(this.maps[key]).flat()))
     this.clear()
   }
 
-  remap(layout: keyof typeof keyboardLayouts, control: Control, code: string) {
-    this.maps[layout][control] = [code]
+  remap(layout: LayoutName, action: Action, code: string) {
+    const taken = remapKey(this.maps,layout,action,code)
+    if (taken) saveSetting('keys',packKeys(this.maps))
+    return taken
+  }
+  reset() {
+    this.maps = structuredClone(keyboardLayouts)
+    saveSetting('keys',packKeys(this.maps))
   }
 
   uses(code:string) { return this.enabled.has(code) }
+  /** True for the keys one player uses, whether or not they are switched on. */
+  knows(code:string) { return Object.values(this.maps.keys).some(codes => codes.includes(code)) }
 
   /** Short name of the key that triggers an action, for the caps on the buttons. */
-  label(layout: keyof typeof keyboardLayouts, action: Action) {
+  label(layout: LayoutName, action: Action) {
     const code = this.maps[layout][action][0]
-    const names: Record<string,string> = {ShiftLeft:'⇧',ShiftRight:'⇧',Space:'␣',Enter:'↵',Tab:'⇥',Backspace:'⌫',ArrowUp:'↑',ArrowDown:'↓',ArrowLeft:'←',ArrowRight:'→',
+    const names: Record<string,string> = {ShiftLeft:'Shift',ShiftRight:'Shift',Space:'Space',Enter:'Enter',Tab:'Tab',Backspace:'Back',CapsLock:'Caps',ArrowUp:'↑',ArrowDown:'↓',ArrowLeft:'←',ArrowRight:'→',
       ControlLeft:'Ctrl',ControlRight:'Ctrl',AltLeft:'Alt',AltRight:'Alt',Comma:',',Period:'.',Slash:'/',Semicolon:';',Quote:"'",BracketLeft:'[',BracketRight:']',Backslash:'\\',Minus:'-',Equal:'=',Backquote:'`'}
     return names[code] ?? code.replace(/^(Key|Digit|Numpad)/,'')
   }
@@ -65,7 +108,7 @@ export class Keyboard {
     for (const pending of Object.values(this.latched)) pending.clear()
   }
 
-  read(layout: keyof typeof keyboardLayouts): Omit<InputState,'seq'> {
+  read(layout: LayoutName): Omit<InputState,'seq'> {
     const held = (control:Control) => this.maps[layout][control].some(code => this.down.has(code))
     const pending = this.latched[layout]
     const mask = (Object.keys(buttons) as Action[]).reduce((result,action) => {

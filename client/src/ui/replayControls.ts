@@ -2,32 +2,35 @@ import type {GoalReplay,ReplayAngle} from '../game/goalReplay'
 import {replayAngles} from '../game/goalReplay'
 import {icon,setIcon,type IconName} from './icons'
 import {t} from './i18n'
+import {clipTitle,teamNames} from './labels'
+import {actionArt,ballArt,saveArt} from '../input/touchArt'
+import type {Action} from '../../../shared/types'
 
-export const angleNames:Record<ReplayAngle,string>={cinema:'Điện ảnh',tv:'Truyền hình',goal:'Sau khung thành',ball:'Theo bóng',free:'Tự do'}
-const markIcons:Record<string,IconName>={shot:'dash',pass:'pass',chip:'chip',thru:'thru',bicycle:'restart',save:'close',goal:'shot'}
+export const angleNames:Record<ReplayAngle,string>={cinema:'điện ảnh',tv:'truyền hình',goal:'sau khung thành',ball:'theo bóng',free:'tự do'}
+const markArt=(kind:string)=>kind==='goal'?ballArt:kind==='save'?saveArt:actionArt(kind==='bicycle'?'shot':kind as Action)
 
+const button=(id:string,picture:IconName,label:string,className='button')=>`<button type="button" id="${id}" class="${className}" aria-label="${label}" title="${label}">${icon(picture)}</button>`
 export const replayMarkup=`
-  <aside id="replay" class="replay" role="group" aria-label="Phát lại" hidden>
-    <div class="replay-head">
-      <button id="replay-previous" aria-label="Pha trước" title="Pha trước">${icon('previous')}</button>
-      <strong id="replay-title"></strong>
-      <button id="replay-next" aria-label="Pha sau" title="Pha sau">${icon('next')}</button>
+  <section id="replay" class="replay" aria-label="Xem lại" hidden>
+    <div class="scrap replay-tag">${icon('restart')}<span>Xem lại</span></div>
+    <button type="button" id="skip-replay" class="button replay-skip"><span>Bỏ qua</span><b id="skip-votes"></b>${icon('arrowOn')}</button>
+    <div class="torn replay-strip">
+      <div class="replay-line">
+        <strong id="replay-title" class="team-tag"></strong>
+        <div class="replay-track"><div id="replay-marks" aria-hidden="true"></div><input id="replay-seek" type="range" min="0" max="1000" value="0" aria-label="Tua đoạn xem lại"></div>
+      </div>
+      <div class="replay-row">
+        ${button('replay-play','pause','Phát hoặc dừng','button replay-main')}
+        ${button('replay-back','previous','Lùi một khung hình')}
+        ${button('replay-forward','next','Tiến một khung hình')}
+        ${button('replay-restart','restart','Xem lại từ đầu')}
+        <button type="button" id="replay-speed" class="button" title="Tốc độ phát"></button>
+        <button type="button" id="replay-angle" class="button" title="Góc máy"></button>
+        <span id="replay-clips" class="replay-clips">${button('replay-previous','back','Pha trước')}<b id="replay-count"></b>${button('replay-next','forward','Pha sau')}</span>
+        <label class="check"><input type="checkbox" data-toggle="autoSkip"><span>Luôn bỏ qua</span></label>
+      </div>
     </div>
-    <div class="replay-line">
-      <div id="replay-marks" aria-hidden="true"></div>
-      <input id="replay-seek" type="range" min="0" max="1000" value="0" aria-label="Tua đoạn phát lại">
-    </div>
-    <div class="replay-row">
-      <button id="replay-restart" aria-label="Xem lại từ đầu" title="Xem lại từ đầu">${icon('restart')}</button>
-      <button id="replay-back" aria-label="Lùi một khung hình" title="Lùi một khung hình">${icon('back')}</button>
-      <button id="replay-play" class="replay-main" aria-label="Phát hoặc dừng" title="Phát hoặc dừng">${icon('pause')}</button>
-      <button id="replay-forward" aria-label="Tiến một khung hình" title="Tiến một khung hình">${icon('forward')}</button>
-      <button id="replay-speed" aria-label="Tốc độ phát" title="Tốc độ phát"></button>
-      <button id="replay-angle" aria-label="Góc máy" title="Góc máy"></button>
-      <button id="skip-replay" class="replay-skip"><span>Bỏ qua</span><b id="skip-votes"></b></button>
-      <label class="replay-auto"><input id="auto-skip" type="checkbox"><span>Tự bỏ qua</span></label>
-    </div>
-  </aside>`
+  </section>`
 
 /** Connects buttons, keys and dragging to the replay. `close` ends it and hands control back to the match. */
 export function replayControls(el:<E extends HTMLElement=HTMLElement>(id:string)=>E,replay:GoalReplay,close:()=>void) {
@@ -98,27 +101,28 @@ export function replayControls(el:<E extends HTMLElement=HTMLElement>(id:string)
   return ()=>{
     const clip=replay.current,visible=replay.visible
     el('replay').hidden=!visible
-    el('replay-frame').hidden=!visible
     world.classList.toggle('replay-view',visible)
     if (!clip || !visible) { shown=undefined; pointers.clear(); return }
     if (shown!==clip) {
       shown=clip
       el('replay-marks').replaceChildren(...clip.marks.map(mark=>{
         const pin=document.createElement('i')
-        pin.innerHTML=icon(markIcons[mark.kind])
+        pin.innerHTML=markArt(mark.kind)
         pin.dataset.team=String(mark.team)
         pin.style.left=replay.place(mark)*100+'%'
         return pin
       }))
     }
-    const count=clip.frames[0].players.length/2
-    const shirt=clip.scorer===undefined?'':` #${clip.scorer%count+1}`
-    write('replay-title',`${t(clip.kind==='goal'?'BÀN THẮNG':'MÓC BÓNG!')} · ${clip.team?'ORANGE':'TEAL'}${shirt} · ${clip.score.join('–')}`)
+    el('replay-title').dataset.team=String(clip.team)
+    write('replay-title',t(clipTitle(clip),{team:t(teamNames[clip.team]),score:clip.score.join('–')}))
+    el('replay-clips').hidden=replay.library.length<2
+    write('replay-count',`${replay.index+1}/${replay.library.length}`)
+    seek.style.setProperty('--at',String(replay.progress))
     el<HTMLButtonElement>('replay-previous').disabled=replay.index<=0
     el<HTMLButtonElement>('replay-next').disabled=replay.index>=replay.library.length-1
     if (document.activeElement!==seek || replay.playing) seek.value=String(Math.round(replay.progress*1000))
     setIcon(el('replay-play'),replay.playing?'pause':'play')
-    write('replay-speed',replay.speed==='auto'?t('Tự động'):replay.speed+'×')
-    setIcon(el('replay-angle'),'camera',t(angleNames[replay.angle]))
+    write('replay-speed',t('Tốc độ {speed}',{speed:replay.speed==='auto'?t('tự động'):replay.speed+'×'}))
+    setIcon(el('replay-angle'),'camera',t('Góc {angle}',{angle:t(angleNames[replay.angle])}))
   }
 }
