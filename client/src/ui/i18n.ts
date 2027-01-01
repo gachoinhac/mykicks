@@ -120,7 +120,8 @@ Bóng bổng ở gần thì móc bóng|Near a ball in the air: bicycle kick|บ�
 Chuyền cho bạn phía trước mặt|To the teammate you are facing|ส่งให้เพื่อนที่อยู่ตรงหน้า|传给面前的队友|바라보는 동료에게|Al compañero que tienes delante
 Đưa bóng vào khoảng trống|Into the open space|ส่งเข้าพื้นที่ว่าง|传向空当|빈 공간으로|Al espacio libre
 Giữ Tăng tốc rồi bấm: tự tâng bóng|While holding Dash: pop the ball up|กดเร่งค้างไว้แล้วกด: ยกบอลให้ตัวเอง|按住冲刺再按：把球挑起|질주를 누른 채 누르면 공을 띄움|Con Sprint pulsado: eleva el balón
-Giữ để chạy nhanh và tranh bóng, tốn thể lực|Hold to run fast and win the ball. Uses stamina|กดค้างเพื่อวิ่งเร็วและแย่งบอล ใช้พลังงาน|按住快跑并抢球，会消耗体力|누르고 있으면 빨리 뛰고 공을 빼앗음. 체력 소모|Mantén para correr y robar. Gasta energía
+Giữ để chạy nhanh. Bấm khi sát đối thủ để tranh bóng|Hold to run fast. Press near a rival to win the ball|กดค้างเพื่อวิ่งเร็ว กดตอนใกล้คู่แข่งเพื่อแย่งบอล|按住快跑。靠近对手时按下抢球|누르면 질주. 상대 가까이에서 눌러 공 뺏기|Mantén para correr. Pulsa junto al rival para robar
+Mở khóa {name}! Xem trong Câu lạc bộ.|{name} unlocked! See it in the Club.|ปลดล็อก {name} แล้ว! ดูได้ที่สโมสร|已解锁{name}！到俱乐部查看。|{name} 잠금 해제! 클럽에서 확인하세요.|¡{name} desbloqueado! Míralo en el Club.
 WASD hoặc phím mũi tên|WASD or the arrow keys|WASD หรือปุ่มลูกศร|WASD 或方向键|WASD 또는 방향키|WASD o las flechas
 Xanh dùng WASD, Cam dùng phím mũi tên|Teal uses WASD, Orange uses the arrow keys|เขียวใช้ WASD ส้มใช้ปุ่มลูกศร|青队用 WASD，橙队用方向键|청록은 WASD, 주황은 방향키|Verde usa WASD, Naranja usa las flechas
 Cần trái hoặc phím chữ thập|Left stick or D-pad|สติ๊กซ้ายหรือปุ่มทิศทาง|左摇杆或十字键|왼쪽 스틱 또는 방향 패드|Palanca izquierda o cruceta

@@ -15,7 +15,7 @@ export const actionHints:Record<Action,string>={
   pass:'Chuyền cho bạn phía trước mặt',
   thru:'Đưa bóng vào khoảng trống',
   chip:'Giữ Tăng tốc rồi bấm: tự tâng bóng',
-  dash:'Giữ để chạy nhanh và tranh bóng, tốn thể lực',
+  dash:'Giữ để chạy nhanh. Bấm khi sát đối thủ để tranh bóng',
 }
 export const venueNames:Record<Venue,string>={park:'Công viên',street:'Sân phố',waterfront:'Bờ biển'}
 export const difficultyNames:Record<Difficulty,string>={rookie:'Dễ',street:'Vừa',champions:'Khó'}

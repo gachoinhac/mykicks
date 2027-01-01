@@ -1,6 +1,7 @@
 export const formatIds = ['3v3','4v4','5v5','7v7','11v11'] as const
 export type Format = typeof formatIds[number]
 export type Team = 0 | 1
+export type Difficulty='rookie'|'street'|'champions'
 export type Action = 'shot' | 'pass' | 'chip' | 'dash' | 'thru'
 export interface InputState {
   x: number
@@ -27,10 +28,14 @@ export interface PlayerSnapshot {
   /** Ran dry: no dash until some energy is back. */
   tired: boolean
   dashing: boolean
+  /** Ticks left in which a pressed tackle can still win the ball. */
+  tackle: number
+  /** Ticks of slow running left after a tackle that missed. */
+  stumble: number
   move: 'run' | 'kick' | 'throw' | 'bicycle' | 'celebrate'
   animation: number
 }
-export interface Ball {x:number;y:number;z:number;vx:number;vy:number;vz:number;owner:number|null;lock:number}
+export interface Ball {x:number;y:number;z:number;vx:number;vy:number;vz:number;owner:number|null;lock:number;/** Ticks the owner has had it. */held:number}
 export const venues=['park','street','waterfront'] as const
 export type Venue=typeof venues[number]
 export type RestartKind='throwIn'|'corner'|'goalKick'|'offside'

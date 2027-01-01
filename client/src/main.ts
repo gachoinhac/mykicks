@@ -19,10 +19,11 @@ import {career} from './ui/career'
 import {choice,toggle} from './ui/choice'
 import {clock,halfOf,notebook,playerName,type KeyRow} from './ui/notebook'
 import {replayControls} from './ui/replayControls'
-import {drills,loadProfile,level,xpInLevel,claimDaily,saveProfile,type Difficulty} from './game/progression'
+import {Drill} from './game/drill'
+import {drills,loadProfile,level,xpInLevel,claimDaily,saveProfile,unlockEarned,type Difficulty} from './game/progression'
 import {getLanguage,onLanguageChange,setLanguage,t,type Language} from './ui/i18n'
 import {setIcon} from './ui/icons'
-import {actionHints,actionNames,actionOrder,callouts,cameraNames,teamNames,venueNames} from './ui/labels'
+import {actionHints,actionNames,actionOrder,callouts,cameraNames,cosmetics,teamNames,venueNames} from './ui/labels'
 import './ui/fonts.css'
 import './ui/ui.css'
 
@@ -69,7 +70,7 @@ const profile=loadProfile()
 let training:number|null=null
 /** Stars earned in the drill being practised, 0 until it is done. */
 let trainingStars=0
-let trainingComboStep=0
+let drill:Drill|null=null
 let trainingStartedAt=0
 let lastProgressEvent=0
 let modeFinished=false
@@ -277,7 +278,7 @@ function resetMatch() {
   modeFinished=false
   resultRecorded=false
   halftimeAnnounced=false
-  trainingComboStep=0
+  drill=null
   trainingStars=0
   secondPlayer=null
 }
@@ -306,6 +307,7 @@ function startLocal() {
     const trainee=local.players[player]
     local.ball.owner=null;local.ball.x=trainee.x+1.35;local.ball.z=trainee.z+.35;local.ball.lock=10
   }
+  if (training!==null) drill=new Drill(training)
   trainingStartedAt=performance.now()
   state='local'
   refresh()
@@ -583,7 +585,10 @@ const once=()=>{
     humans.set(secondPlayer,secondaryInput)
   } else secondPlayer=null
   const previousRemaining=local.remainingTicks
-  step(local,botInputs(local,humans,difficulty.value))
+  // Teammates keep their own level; two people against each other both get the chosen one. Drills are played against the easiest.
+  const rivals=training===null?difficulty.value:'rookie'
+  const both=secondPlayer!==null && local.players[secondPlayer].team!==local.players[player].team
+  step(local,botInputs(local,humans,both?rivals:local.players[player].team===0?['mate',rivals]:[rivals,'mate']))
   goals.record(local)
   if (!halftimeAnnounced && local.remainingTicks>0 && halfOf(local)===2) {
     halftimeAnnounced=true
@@ -598,20 +603,15 @@ const once=()=>{
       earned[part]+=xp
     }
     if (mine && event.kind==='goal') {profile.goals++;profile.dailyProgress++;earned.goalCount++;earn('goals',15)}
-    if (mine && event.kind==='bicycle') {profile.bicycle++;earn('skills',35)}
-    if (mine && event.kind==='pass') {profile.passes++;earn('skills',2)}
-    if (mine && event.kind==='chip') {profile.chips++;earn('skills',3)}
-    if (mine && training===7 && !trainingStars) {
-      if (event.kind===combo[trainingComboStep] && ++trainingComboStep===combo.length) finishTraining()
-    } else if (mine && training!==null && !trainingStars && training>=2) {
-      const expected=['pass','thru','chip','shot','shot','bicycle'][training-2]
-      if (event.kind===expected) finishTraining()
-    }
+    const own=event.actor===player
+    if (own && event.kind==='bicycle') {profile.bicycle++;earn('skills',35)}
+    if (own && event.kind==='pass') {profile.passes++;earn('skills',2)}
+    if (own && event.kind==='chip') {profile.chips++;earn('skills',3)}
     if (claimDaily(profile)) {
       earned.daily+=100
       ui.toast(t('Xong thử thách ngày! Nhận 100 XP và Vệt bóng vàng.'),4500)
     }
-    saveProfile(profile)
+    saveCareer()
   }
   if (previousRemaining>0 && local.remainingTicks===0) {
     recordResult()
@@ -619,8 +619,7 @@ const once=()=>{
     finishedAt=performance.now()
     controller.setEnabled(false)
   }
-  if (training===0 && !trainingStars && local.ball.owner===player) finishTraining()
-  if (training===1 && !trainingStars && (primaryInput.buttons&8)!==0 && Math.hypot(local.players[player].vx,local.players[player].vz)>5) finishTraining()
+  if (drill && !trainingStars && drill.observe(local,player)) finishTraining()
   const receiver=local.ball.owner===null?undefined:local.players[local.ball.owner]
   if (receiver && !receiver.keeper && !local.pause) {
     if (receiver.team===local.players[player].team && receiver.id!==player) {
@@ -632,7 +631,11 @@ const once=()=>{
     }
   }
 }
-const combo=['pass','thru','shot'] as const
+/** Saves the career and shows any outfit it has just opened. */
+function saveCareer() {
+  for (const id of unlockEarned(profile)) ui.toast(t('Mở khóa {name}! Xem trong Câu lạc bộ.',{name:t(cosmetics.find(item=>item.id===id)!.name)}),4500)
+  saveProfile(profile)
+}
 function finishTraining() {
   if (training===null||trainingStars) return
   const elapsed=(performance.now()-trainingStartedAt)/1000
@@ -642,7 +645,7 @@ function finishTraining() {
   earned.drill+=reward
   profile.xp+=reward;profile.seasonPoints+=trainingStars*10
   if (training===8 && !profile.unlocked.includes('bicycle-legend')) profile.unlocked.push('bicycle-legend')
-  saveProfile(profile)
+  saveCareer()
 }
 function recordResult() {
   if (resultRecorded) return
@@ -653,7 +656,7 @@ function recordResult() {
   earned.win=Number(won)*40
   profile.wins+=Number(won);profile.xp+=earned.match+earned.win
   profile.seasonPoints+=local.score[mine]*10+Number(won)*30
-  saveProfile(profile)
+  saveCareer()
 }
 
 let resultShown=''
@@ -685,7 +688,7 @@ function showNote() {
   else {
     const {name,task}=drills[training]
     if (trainingStars) ui.note(t('Xong bài {name}: {stars} sao, +{xp} XP',{name:t(name),stars:trainingStars,xp:trainingStars*25}),t('Chọn bài khác'),openLobby)
-    else if (training===7 && trainingComboStep) ui.note(t('{name}: giờ tới {action}',{name:t(name),action:t(actionNames[combo[trainingComboStep]])}))
+    else if (drill?.next) ui.note(t('{name}: giờ tới {action}',{name:t(name),action:t(actionNames[drill.next as Action])}))
     else ui.note(`${t(name)}: ${t(task)}`)
   }
 }

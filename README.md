@@ -67,8 +67,10 @@ Chọn ngày hoặc đêm, nắng, mưa hoặc tuyết ở sảnh hay trong **C�
 Ở 5v5, 7v7 và 11v11, trọng tài áp dụng ném biên, phạt góc, phát bóng và việt vị. Game tự đưa bóng vào cuộc sau thông báo để trận đấu tiếp tục nhanh. Việt vị được xét khi đồng đội chuyền và thổi khi cầu thủ đó tham gia chạm bóng. Sân nhỏ giữ cơ chế bóng nảy ở biên.
 
 - Di chuyển bằng WASD hoặc các phím mũi tên. Mở **Cài đặt, Điều khiển** để chọn hai người trên cùng bàn phím, tay cầm hoặc cảm ứng, và đổi phím. Phím đã đổi được nhớ.
-- Chuyền bằng nút Chuyền, đưa bóng vào khoảng trống bằng Chọc khe, lốp bằng Lốp. Giữ Tăng tốc trong lúc nhấn Lốp để tự tâng, rồi nhấn Sút khi bóng đang lên trong tầm chân. Giữ Tăng tốc để chạy nhanh và tranh bóng. Tăng tốc tốn thể lực: đầy bình chạy được 3 giây, hồi đầy trong 5 giây, và khi cạn phải hồi 30% mới tăng tốc lại được. Chỉnh ở đầu hàm `movePlayer` trong `shared/physics.ts`.
+- Chuyền bằng nút Chuyền, đưa bóng vào khoảng trống bằng Chọc khe, lốp bằng Lốp. Giữ Tăng tốc trong lúc nhấn Lốp để tự tâng, rồi nhấn Sút khi bóng đang lên trong tầm chân. Giữ Tăng tốc để chạy nhanh. Muốn tranh bóng thì bấm Tăng tốc khi đã sát và quay mặt về phía quả bóng. Tranh hụt thì chạy chậm một nhịp và mất thể lực. Khi sút hoặc móc bóng, giữ hướng lên hoặc xuống để chọn góc. Thủ môn ôm bóng ở gần người và đẩy bóng ra khi chỉ với tới bằng đầu ngón tay. Tăng tốc tốn thể lực: đầy bình chạy được 3 giây, hồi đầy trong 5 giây, và khi cạn phải hồi 30% mới tăng tốc lại được. Chỉnh ở đầu hàm `movePlayer` trong `shared/physics.ts`.
 - Chạm vào mã phòng trên HUD để sao chép.
+
+Mức Dễ, Vừa, Khó chỉ đổi đối thủ, đồng đội luôn đá ở một mức riêng. Các con số nằm trong bảng `levels` của `server/src/botAI.ts`. Luật sút, thủ môn và tranh bóng nằm trong `shared/physics.ts`. `tests/gameplay.test.ts` đá thử nhiều trận để giữ ba mức đúng thứ tự.
 
 ## Phát lại bàn thắng
 

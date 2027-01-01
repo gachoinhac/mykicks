@@ -1,7 +1,6 @@
-import type {Match} from '../../../shared/types'
 import {matchDurationMinutes,virtualMatchTicks} from '../../../shared/physics'
 
-export type Difficulty='rookie'|'street'|'champions'
+export type {Difficulty} from '../../../shared/types'
 export {matchDurationMinutes,virtualMatchTicks}
 export const drills=[
   {name:'Khống chế bóng',task:'Nhận và giữ bóng trong chân',how:'Chạy tới quả bóng đang nằm gần bạn. Chạm được bóng là xong.'},
@@ -41,23 +40,21 @@ export function loadProfile():Profile {
     const profile={...fresh(),...saved}
     profile.drillStars=Array.from({length:9},(_,index)=>Math.max(0,Math.min(3,saved.drillStars?.[index]??0)))
     if (profile.season!==dateKey().slice(0,7)) {profile.season=dateKey().slice(0,7);profile.seasonPoints=0}
+    // Careers from before these could be earned catch up here.
+    unlockEarned(profile)
     return profile
   } catch {return fresh()}
 }
 export function saveProfile(profile:Profile) {try {localStorage.setItem(key,JSON.stringify(profile))} catch {}}
-export function recordMatch(profile:Profile,match:Match,won:boolean) {
-  const goals=match.score[0]
-  profile.goals+=goals
-  profile.wins+=Number(won)
-  profile.xp+=25+goals*15+Number(won)*40
-  profile.seasonPoints+=goals*10+Number(won)*30
-  if (match.event?.kind==='bicycle') profile.bicycle++
-  if (match.event?.kind==='pass') profile.passes++
-  if (match.event?.kind==='chip') profile.chips++
-  profile.dailyProgress+=goals
-  if (profile.xp>=250&&!profile.unlocked.includes('neon-boots')) profile.unlocked.push('neon-boots')
-  if (profile.goals>=10&&!profile.unlocked.includes('champion-kit')) profile.unlocked.push('champion-kit')
-  saveProfile(profile)
+const rewards:readonly {id:string;earned:(profile:Profile)=>boolean}[]=[
+  {id:'neon-boots',earned:profile=>profile.xp>=250},
+  {id:'champion-kit',earned:profile=>profile.goals>=10},
+]
+/** Opens every outfit the career has earned by now and returns the new ones. */
+export function unlockEarned(profile:Profile) {
+  const fresh=rewards.filter(({id,earned})=>earned(profile) && !profile.unlocked.includes(id)).map(({id})=>id)
+  profile.unlocked.push(...fresh)
+  return fresh
 }
 export function claimDaily(profile:Profile) {
   const today=dateKey()

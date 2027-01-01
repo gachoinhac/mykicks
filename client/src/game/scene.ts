@@ -172,7 +172,7 @@ export class GameScene {
   private referee?:PlayerRig
   private previousRestart=false
   private replaying=false
-  private official:PlayerSnapshot={id:24,team:1,keeper:false,x:0,z:-5,vx:0,vz:0,facing:0,ack:0,held:0,cooldown:0,stamina:1,tired:false,dashing:false,move:'run',animation:0}
+  private official:PlayerSnapshot={id:24,team:1,keeper:false,x:0,z:-5,vx:0,vz:0,facing:0,ack:0,held:0,cooldown:0,stamina:1,tired:false,dashing:false,tackle:0,stumble:0,move:'run',animation:0}
   private sky=skyDome()
   private scenery?:Scenery
   private goals:Goal[]=[]
